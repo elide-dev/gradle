@@ -14,7 +14,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,6 +26,7 @@ public final class ElideDownloader {
     private static final Logger LOGGER = Logging.getLogger(ElideDownloader.class);
 
     private final HttpClient client;
+    private final Duration requestTimeout;
     private final PathDeleter pathDeleter;
 
     public ElideDownloader() {
@@ -39,12 +42,21 @@ public final class ElideDownloader {
     }
 
     ElideDownloader(HttpClient client, PathDeleter pathDeleter) {
+        this(client, pathDeleter, Duration.ofMinutes(10));
+    }
+
+    ElideDownloader(HttpClient client, Duration requestTimeout) {
+        this(client, Files::deleteIfExists, requestTimeout);
+    }
+
+    private ElideDownloader(HttpClient client, PathDeleter pathDeleter, Duration requestTimeout) {
+        this.requestTimeout = Objects.requireNonNull(requestTimeout, "requestTimeout");
         this.client = client;
         this.pathDeleter = pathDeleter;
     }
 
     private static HttpClient defaultClient() {
-        return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).followRedirects(HttpClient.Redirect.NORMAL).build();
     }
 
     /** Deletes one temporary download path; the default implementation calls {@link Files#deleteIfExists}. */
@@ -180,7 +192,7 @@ public final class ElideDownloader {
 
     private void download(URI uri, Path destination) throws IOException, InterruptedException {
         HttpResponse<Path> response = client.send(
-                HttpRequest.newBuilder(uri).GET().build(),
+                HttpRequest.newBuilder(uri).GET().timeout(requestTimeout).build(),
                 HttpResponse.BodyHandlers.ofFile(destination));
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             throw new IOException("Unable to download " + uri + ": HTTP " + response.statusCode());
