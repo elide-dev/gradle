@@ -5,6 +5,8 @@ import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -358,6 +360,16 @@ class SettingsPluginFunctionalTest {
 
     @Test
     void pathModeCompilesWithAnUnresolvableCatalogVersionWhenTheCompilerIsEnabled() throws IOException {
+        assertPathCompilation("PATH", "versionFrom(\"libs\", \"elide\")");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PATH", "AUTO"})
+    void installedRuntimeCompilesWithAnAbsentVersionProvider(String mode) throws IOException {
+        assertPathCompilation(mode, "version(providers.gradleProperty(\"missingElideVersion\"))");
+    }
+
+    private void assertPathCompilation(String mode, String versionSource) throws IOException {
         Assumptions.assumeFalse(PlatformFixture.isWindows(),
                 "The PATH fixture is a POSIX shell script.");
         // With the compiler enabled and real sources, compileJava registers the managed version as
@@ -369,7 +381,11 @@ class SettingsPluginFunctionalTest {
         Path executableDirectory = projectDirectory.resolve("bin");
         Files.createDirectories(executableDirectory);
         Path executable = executableDirectory.resolve("elide");
-        Files.writeString(executable, "#!/bin/sh\nexit 0\n");
+        Files.writeString(executable, """
+                #!/bin/sh
+                if [ "$1" = --version ]; then echo 1.7.0-rc.1+fixture; fi
+                exit 0
+                """);
         executable.toFile().setExecutable(true);
         Files.writeString(projectDirectory.resolve("app/src/main/java/example/Fixture.java"), """
                 package example;
@@ -385,12 +401,12 @@ class SettingsPluginFunctionalTest {
                 plugins { id("dev.elide.settings") }
                 elide {
                     runtime {
-                        mode = ElideRuntimeMode.PATH
-                        versionFrom("libs", "elide")
+                        mode = ElideRuntimeMode.%s
+                        %s
                     }
                 }
                 include("app")
-                """);
+                """.formatted(mode, versionSource));
         Files.writeString(projectDirectory.resolve("app/build.gradle.kts"), """
                 plugins { id("dev.elide"); id("java") }
                 elide { compiler = true }
@@ -399,12 +415,13 @@ class SettingsPluginFunctionalTest {
         Map<String, String> environment = new HashMap<>(System.getenv());
         environment.put("PATH", executableDirectory.toString());
         environment.put("GRADLE_USER_HOME", projectDirectory.resolve("gradle-user-home").toString());
-        BuildResult result = configuredRunner(projectDirectory)
+        GradleRunner runner = configuredRunner(projectDirectory)
                 .withEnvironment(environment)
-                .withArguments(":app:compileJava")
-                .build();
-
-        assertTrue(result.getOutput().contains("BUILD SUCCESSFUL"), result.getOutput());
+                .withArguments(":app:compileJava", "--configuration-cache", "--offline");
+        BuildResult result = runner.build();
+        assertTrue(result.getOutput().contains(":app:prepareElideRuntime SKIPPED"), result.getOutput());
+        BuildResult reused = runner.build();
+        assertTrue(reused.getOutput().contains("Configuration cache entry reused"), reused.getOutput());
     }
 
     @Test
