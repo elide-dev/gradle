@@ -50,6 +50,9 @@ jobs:
       - name: "Build: Projects"
         working-directory: .
         run: ${{ matrix.gradle-command }} --stacktrace --info --no-daemon build compatibilityTest
+      - name: "Check: Maven Central publication tasks"
+        if: runner.os == 'Linux'
+        run: ./gradlew --dry-run :elide-gradle-plugin:publishToMavenCentral :elide-gradle-catalog:publishToMavenCentral
       - name: "Setup: Elide"
         id: elide
         uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
