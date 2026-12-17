@@ -56,7 +56,7 @@ class ElideCompilerServiceTest {
         ElideCompilerService service = createService();
         String[] parts = endpoint(service);
         String executable = "/nonexistent/elide-" + System.nanoTime();
-        String preparedId = service.registerCompiler(executable, List.of());
+        String preparedId = service.registerCompiler(executable, List.of(), ElideDependencyMode.GRADLE);
         try {
             String result =
                     sendRequest(
@@ -100,7 +100,7 @@ class ElideCompilerServiceTest {
         String[] parts = endpoint(service);
         String registered = "/registered/elide-" + System.nanoTime();
         String presented = "/presented/elide-" + System.nanoTime();
-        String preparedId = service.registerCompiler(registered, List.of());
+        String preparedId = service.registerCompiler(registered, List.of(), ElideDependencyMode.GRADLE);
         try {
             String result =
                     sendRequest(
