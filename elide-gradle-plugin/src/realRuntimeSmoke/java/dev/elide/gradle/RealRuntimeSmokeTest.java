@@ -70,7 +70,7 @@ class RealRuntimeSmokeTest {
         String runtimeMode = System.getProperty("elide.runtime.mode");
         String runtimeVersion = System.getProperty("elide.runtime.version");
         assertEquals("MANAGED", runtimeMode);
-        assertEquals("1.5.1+20260903", runtimeVersion);
+        assertEquals("1.7.0-rc.1", runtimeVersion);
 
         Path projectDirectory = temporaryDirectory.resolve("managed-runtime-smoke");
         Path gradleUserHome = temporaryDirectory.resolve("gradle-user-home");
@@ -109,11 +109,7 @@ class RealRuntimeSmokeTest {
                 name = "managed-runtime-smoke"
 
                 dependencies {
-                  maven {
-                    packages {
-                      "com.google.guava:guava:33.4.8-jre"
-                    }
-                  }
+                  "maven:com.google.guava:guava:33.4.8-jre"
                 }
                 """);
         Files.writeString(projectDirectory.resolve("src/main/java/example/RealElideSmoke.java"), """

@@ -9,6 +9,6 @@ plugins {
 elide {
     runtime {
         mode = dev.elide.gradle.ElideRuntimeMode.MANAGED
-        version = "1.5.1+20260903"
+        version = "1.7.0-rc.1"
     }
 }

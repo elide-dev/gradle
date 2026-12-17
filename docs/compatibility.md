@@ -19,7 +19,7 @@ of normal `build` or `check` and requires the matching JDK plus
 test JVM and nested consumer `JAVA_HOME`, then logs and asserts the nested Java and Gradle versions. Consumers should use
 their normal Gradle wrapper and do not need to upgrade to Gradle 9.7.1 solely because this repository does.
 
-Linux, macOS, and Windows are first-class plugin platforms. Managed assets for the pinned `1.5.1+20260903` release are
+Linux, macOS, and Windows are first-class plugin platforms. Managed assets for the pinned `1.7.0-rc.1` release are
 Linux amd64/arm64 TGZ, macOS arm64 TGZ, and Windows amd64 ZIP. The release has no macOS amd64 asset; Intel macOS users
 can use `PATH` or an explicit `elideBin` runtime. See [runtime management](runtime-management.md) for the full asset and
 cache contract.
@@ -34,7 +34,7 @@ cache contract.
    import dev.elide.gradle.ElideRuntimeMode
 
    plugins {
-       id("dev.elide.settings") version "1.1.0"
+       id("dev.elide.settings") version "1.2.0"
    }
 
    elide {
@@ -63,7 +63,7 @@ cache contract.
    elide {
        runtime {
            mode = ElideRuntimeMode.MANAGED
-           version = "1.5.1+20260903"
+           version = "1.7.0-rc.1"
        }
    }
    ```

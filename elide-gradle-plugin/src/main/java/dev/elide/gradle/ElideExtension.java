@@ -15,7 +15,7 @@ import javax.inject.Inject;
 public class ElideExtension implements ElideExtensionConfig {
     /** Also the floor for PATH runtime selection; when bumping, update the version the PATH
      *  fixture reports in RuntimeSelectionFunctionalTest, or its probe will reject the fixture. */
-    static final String DEFAULT_RUNTIME_VERSION = "1.5.1+20260903";
+    static final String DEFAULT_RUNTIME_VERSION = "1.7.0-rc.1";
     private static final boolean USE_ROOT_FOR_DEPS = true;
     private static final String DEFAULT_DEV_ROOT = ".dev";
     protected Project activeProject;

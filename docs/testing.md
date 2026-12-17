@@ -21,7 +21,7 @@ copies (~5 GB total, plus the downloads). On a 4 GB `/tmp` tmpfs both tests fail
 headroom before running it. See [runtime management](runtime-management.md#cache-layout-and-reuse) for the per-entry
 footprint.
 
-PR CI installs pinned Elide `1.5.1+20260903` with a commit-pinned `elide-dev/setup-elide` action and requires the native
+PR CI installs pinned Elide `1.7.0-rc.1` with a commit-pinned `elide-dev/setup-elide` action and requires the native
 suite on Linux, macOS, and Windows, plus the current Gradle/JDK build lanes. The managed smoke test independently
 provisions its runtime with an isolated Gradle User Home and PATH, so setup-elide cannot mask a provisioning failure.
 All build lanes upload HTML and XML test reports even after failures.

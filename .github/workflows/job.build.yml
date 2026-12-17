@@ -19,10 +19,13 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
+            asset: elide.linux-amd64.tgz
             gradle-command: ./gradlew
           - os: macos-latest
+            asset: elide.macos-arm64.tgz
             gradle-command: ./gradlew
           - os: windows-latest
+            asset: elide.windows-amd64.zip
             gradle-command: ./gradlew.bat
     steps:
       - name: "Setup: Harden Runner"
@@ -51,7 +54,8 @@ jobs:
         id: elide
         uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
         with:
-          version: "1.5.1+20260903"
+          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/${{ matrix.asset }}"
+          version_tag: "1.7.0-rc.1"
           telemetry: "false"
       - name: "Integration: Native workers, caches, and formatters"
         env:
@@ -161,7 +165,8 @@ jobs:
         id: elide
         uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
         with:
-          version: "1.5.1+20260903"
+          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/elide.linux-amd64.tgz"
+          version_tag: "1.7.0-rc.1"
           telemetry: "false"
       - name: "Integration: Native workers, caches, and formatters"
         env:

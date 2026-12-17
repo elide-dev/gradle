@@ -8,9 +8,26 @@ release is cut.
 
 ## [Unreleased]
 
-## [1.2.0] - 2026-11-07
+## [1.2.0] - 2026-12-17
+
+### Added
+
+- The plugin and version catalog now default to Elide `1.7.0-rc.1`. PATH selection compares numbered release
+  candidates numerically and accepts the corresponding final release. CI exercises the RC on Linux, macOS and Windows.
+
+### Fixed
+
+- Honor preferred catalog versions, reject dynamic managed versions early, and allow PATH builds to reuse the
+  configuration cache when the configured alias is unavailable.
+- Bound download and runtime lock waits, preserve verified downloads on cleanup errors, and warn about unusable
+  explicit executables.
+- Isolate persistent compiler diagnostics by request, report unknown compiler registrations, and suppress ambient
+  `CLASSPATH` in Gradle dependency mode.
+- Redact overlapping credentials and camelCase secret names. Write dependency reports with consistent line endings.
 
 ### Changed
+
+- Updated the Gradle wrapper to 9.9.3 and the Maven publishing plugin to 0.37.0.
 
 - The plugins and the catalog are published to Maven Central instead of the Gradle Plugin Portal. Add `mavenCentral()`
   to `pluginManagement.repositories` in `settings.gradle.kts`.

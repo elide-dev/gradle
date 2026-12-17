@@ -6,7 +6,7 @@ tests, and packaging configuration:
 | CodSpeed series | Compiler |
 | --- | --- |
 | `java-cli/clean-build/javac` | Standard Gradle `JavaCompile` / JDK javac |
-| `java-cli/clean-build/elide` | This checkout's Elide plugin, managed Elide `1.5.1+20260903` |
+| `java-cli/clean-build/elide` | This checkout's Elide plugin, managed Elide `1.7.0-rc.1` |
 
 The Elide variant uses the default one-shot compiler and Gradle-owned dependencies.
 Its plugin JAR is built and copied before measurement. Neither measured project

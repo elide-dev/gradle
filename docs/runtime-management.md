@@ -20,8 +20,8 @@ platform executable name (`elide` on Unix-like systems and `elide.exe` on Window
 executable files; Windows candidates must be regular files. `MANAGED` intentionally ignores explicit and PATH candidates.
 
 Each `PATH` candidate is additionally run with `--version` and must report at least the configured `runtime.version`.
-Only the semantic version is compared, so `1.5.1+20260903.4c6cdc7` satisfies a requirement of `1.5.1+20260903`, and
-components are compared numerically, so `1.10.0` is newer than `1.9.9`. Candidates are probed in directory order and
+Only the semantic version is compared, so `1.7.0-rc.1+6468be89` satisfies a requirement of `1.7.0-rc.1`, and
+numbered candidates sort before the final release. Components compare numerically, so `1.10.0` is newer than `1.9.9`. Candidates are probed in directory order and
 probing stops at the first acceptable one; a candidate whose version cannot be read is treated as unusable. In `AUTO`
 an out-of-date candidate is skipped and selection falls through to the managed runtime, so a stale installed Elide
 causes a download rather than a surprising toolchain. In `PATH` the build fails and names both versions. An explicit
@@ -30,7 +30,7 @@ causes a download rather than a surprising toolchain. In `PATH` the build fails 
 Probing starts a process, so it happens only when a task actually needs the runtime — not when the plugin is applied,
 and not for configuration-only invocations such as `./gradlew help`.
 
-`runtime.executable` is the explicit project override. `runtime.version` defaults to `1.5.1+20260903`. The deprecated
+`runtime.executable` is the explicit project override. `runtime.version` defaults to `1.7.0-rc.1`. The deprecated
 `resolveElideFromPath` property remains for source compatibility: an explicitly supplied `true` selects `PATH`, and an
 explicit `false` selects `MANAGED`.
 
@@ -41,13 +41,13 @@ For example, select and pin the managed runtime once in the consumer settings sc
 import dev.elide.gradle.ElideRuntimeMode
 
 plugins {
-    id("dev.elide.settings") version "1.1.0"
+    id("dev.elide.settings") version "1.2.0"
 }
 
 elide {
     runtime {
         mode = ElideRuntimeMode.MANAGED
-        version = "1.5.1+20260903"
+        version = "1.7.0-rc.1"
     }
 }
 ```
@@ -64,10 +64,13 @@ https://github.com/elide-dev/elide/releases/download/<tag>/<asset>
 ```
 
 The tag is the version itself for nightlies (`1.5.1+20260903`) and the version with a leading `v` for releases and
-release candidates: `version = "1.6.0-rc.2"` downloads from the `v1.6.0-rc.2` release. A configured leading `v` is
+release candidates: `version = "1.7.0-rc.1"` downloads from the `v1.7.0-rc.1` release. A configured leading `v` is
 kept as written.
 
-For the pinned `1.5.1+20260903` release, the available assets are:
+Elide 1.7 Unix archives include LLVM and SVM aliases. The installer copies their known targets after extraction
+so the runtime cache contains ordinary files and directories. Other archive links are rejected.
+
+For the pinned `1.7.0-rc.1` release, the available assets are:
 
 | Platform | Archive | Executable in archive |
 | --- | --- | --- |
@@ -104,7 +107,7 @@ The managed cache is shared through Gradle User Home:
 For example, the pinned Linux amd64 executable is:
 
 ```text
-<GRADLE_USER_HOME>/caches/dev.elide/runtimes/1.5.1+20260903/linux-amd64/bin/elide
+<GRADLE_USER_HOME>/caches/dev.elide/runtimes/1.7.0-rc.1/linux-amd64/bin/elide
 ```
 
 The runtime directory contains the extracted distribution and `.complete`, whose contents are the verified archive

@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -115,7 +116,6 @@ public abstract class PrepareElideRuntimeTask extends DefaultTask {
             Path archive = staging.resolve(platform.assetName());
             new ElideDownloader().downloadVerified(release, archive);
             String archiveChecksum = ElideDownloader.sha256(archive);
-            ElideArchiveInspector.requireSafeArchive(archive, platform);
             extract(archive, staging, platform);
             Path stagedExecutable = staging.resolve("bin").resolve(platform.executableName());
             validateExecutable(stagedExecutable, platform);
@@ -164,16 +164,36 @@ public abstract class PrepareElideRuntimeTask extends DefaultTask {
         }
     }
 
-    private void extract(Path archive, Path staging, ElidePlatform platform) {
+    private void extract(Path archive, Path staging, ElidePlatform platform) throws IOException {
+        Map<String, String> aliases = ElideArchiveInspector.requireSafeArchive(archive, platform);
         getFileSystemOperations().copy(copy -> {
             copy.from(platform.archiveExtension().equals("zip")
                     ? getArchiveOperations().zipTree(archive.toFile())
                     : getArchiveOperations().tarTree(archive.toFile()));
             copy.into(staging.toFile());
             copy.setIncludeEmptyDirs(false);
-            copy.eachFile(file -> requireSafeDestination(staging, file));
+            copy.eachFile(file -> {
+                requireSafeDestination(staging, file);
+                if (aliases.containsKey(file.getPath().replaceFirst("^\\./", ""))) file.exclude();
+            });
         });
         rejectSymbolicLinks(staging);
+        for (var alias : aliases.entrySet()) {
+            Path source = staging.resolve(alias.getValue());
+            Path destination = staging.resolve(alias.getKey());
+            Files.createDirectories(destination.getParent());
+            if (alias.getValue().equals("lib/svm/clibraries") && Files.isDirectory(source)) {
+                Files.createDirectory(destination);
+                getFileSystemOperations().copy(copy -> {
+                    copy.from(source.toFile());
+                    copy.into(destination.toFile());
+                });
+            } else if (Files.isRegularFile(source)) {
+                Files.copy(source, destination, StandardCopyOption.COPY_ATTRIBUTES);
+            } else {
+                throw new GradleException("Missing Elide toolchain alias source: " + alias.getValue());
+            }
+        }
     }
 
     private static void requireSafeDestination(Path staging, FileCopyDetails file) {

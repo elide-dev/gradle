@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.zip.GZIPOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -111,6 +112,31 @@ class ElideArchiveInspectorTest {
                 () -> ElideArchiveInspector.requireSafeArchive(archive, LINUX));
         assertTrue(failure.getMessage().contains("Refusing Elide archive entry outside runtime staging directory"),
                 failure.getMessage());
+    }
+
+    @Test
+    void mapsOnlyKnownToolchainAliasesToFixedCopySources() throws IOException {
+        String bin = "lib/llvm/toolchain/bin/";
+        Path archive = tarArchive("aliases.tgz", tar -> {
+            writeAlias(tar, "./" + bin + "wasm-ld", "clang");
+            writeAlias(tar, bin + "arm64-apple-darwin-clang++", "clang++");
+            writeAlias(tar, "lib/svm/builder/clibraries", "../clibraries");
+        });
+        var aliases = ElideArchiveInspector.requireSafeArchive(archive, LINUX);
+        assertEquals(bin + "clang", aliases.get(bin + "wasm-ld"));
+        assertEquals(bin + "clang", aliases.get(bin + "arm64-apple-darwin-clang++"));
+        assertEquals("lib/svm/clibraries", aliases.get("lib/svm/builder/clibraries"));
+
+        Path wrongTarget = tarArchive("wrong-target.tgz",
+                tar -> writeAlias(tar, bin + "wasm-ld", "../clang"));
+        assertThrows(GradleException.class, () -> ElideArchiveInspector.requireSafeArchive(wrongTarget, LINUX));
+    }
+
+    private static void writeAlias(TarArchiveOutputStream tar, String name, String target) throws IOException {
+        TarArchiveEntry link = new TarArchiveEntry(name, TarArchiveEntry.LF_SYMLINK);
+        link.setLinkName(target);
+        tar.putArchiveEntry(link);
+        tar.closeArchiveEntry();
     }
 
     @Test

@@ -87,7 +87,20 @@ class ElideVersionTest {
     }
 
     @Test
-    void rejectsTrailingTextAndPrereleaseSuffixes() {
+    void ordersNumberedCandidatesBeforeTheFinalRelease() {
+        var first = ElideVersion.parseConfigured("v1.7.0-rc.1").orElseThrow();
+        assertEquals(first, ElideVersion.parse("1.7.0-rc.1+6468be89").orElseThrow());
+        assertEquals("1.7.0-rc.1", first.toString());
+        assertTrue(first.compareTo(new ElideVersion(1, 6, 9)) > 0);
+        assertTrue(first.compareTo(new ElideVersion(1, 7, 0)) < 0);
+        assertTrue(ElideVersion.parse("1.7.0-rc.10").orElseThrow()
+                .compareTo(ElideVersion.parse("1.7.0-rc.2").orElseThrow()) > 0);
+        assertTrue(ElideVersion.parse("1.7.0-rc.1junk").isEmpty());
+        assertTrue(ElideVersion.parse("1.7.0-rc.01").isEmpty());
+    }
+
+    @Test
+    void rejectsTrailingTextAndUnsupportedPrereleaseSuffixes() {
         // 1.5.1garbage is not a version, and 1.5.1-alpha precedes 1.5.1 in semantic versioning, so
         // reading either as a bare 1.5.1 would let it satisfy a floor it does not meet.
         assertEquals(Optional.empty(), ElideVersion.parse("1.5.1garbage"));

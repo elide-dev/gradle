@@ -70,11 +70,13 @@ jobs:
         env:
           CENTRAL_USER: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           CENTRAL_TOKEN: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_PASSPHRASE }}
           GPG_KEY: ${{ secrets.GPG_SIGNING_KEY }}
         run: |
           missing=""
           [ -n "$CENTRAL_USER" ] || missing="$missing MAVEN_CENTRAL_USERNAME"
           [ -n "$CENTRAL_TOKEN" ] || missing="$missing MAVEN_CENTRAL_PASSWORD"
+          [ -n "$GPG_PASSPHRASE" ] || missing="$missing GPG_SIGNING_PASSPHRASE"
           [ -n "$GPG_KEY" ] || missing="$missing GPG_SIGNING_KEY"
           if [ -n "$missing" ]; then
             echo "::error::Missing secrets:$missing"
@@ -104,7 +106,7 @@ jobs:
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$GPG_SIGNING_KEY" | base64 --decode | gpg --batch --quiet --import
           ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --batch --pinentry-mode loopback \
-            --passphrase "$ORG_GRADLE_PROJECT_signingInMemoryKeyPassword" --armor --export-secret-keys)"
+            --passphrase-fd 0 --armor --export-secret-keys <<< "$ORG_GRADLE_PROJECT_signingInMemoryKeyPassword")"
           # Actions masks the base64 secret, not the armored lines.
           while IFS= read -r line; do [ -n "$line" ] && echo "::add-mask::$line"; done <<< "$ORG_GRADLE_PROJECT_signingInMemoryKey"
           export ORG_GRADLE_PROJECT_signingInMemoryKey

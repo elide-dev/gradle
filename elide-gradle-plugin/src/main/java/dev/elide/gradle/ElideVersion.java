@@ -5,19 +5,23 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A comparable {@code major.minor.patch} version.
+ * A comparable release or numbered {@code -rc.N} candidate.
  *
  * <p>Elide reports versions as {@code 1.5.1+20260903.4c6cdc7}. Only the semantic version is
  * significant for compatibility, so build metadata after {@code +} is discarded. Components are
  * compared numerically, not lexically, so {@code 1.10.0} is newer than {@code 1.9.9}.
  */
-record ElideVersion(int major, int minor, int patch) implements Comparable<ElideVersion> {
+record ElideVersion(int major, int minor, int patch, Integer releaseCandidate) implements Comparable<ElideVersion> {
+    ElideVersion(int major, int minor, int patch) {
+        this(major, minor, patch, null);
+    }
+
     /**
      * Anchored at the start of the input: Elide's {@code --version} output always begins with the
      * semantic version. Matching anywhere in the text would let any version-shaped number in an
      * unrelated binary's usage banner be accepted as an Elide version.
      */
-    private static final Pattern SEMANTIC_VERSION = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?");
+    private static final Pattern SEMANTIC_VERSION = Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+)(?:-rc\\.(0|[1-9]\\d*))?)?");
 
     /**
      * Reads the semantic version at the start of reported text, ignoring any build metadata or
@@ -39,7 +43,8 @@ record ElideVersion(int major, int minor, int patch) implements Comparable<Elide
             return Optional.of(new ElideVersion(
                     Integer.parseInt(matcher.group(1)),
                     Integer.parseInt(matcher.group(2)),
-                    matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3))));
+                    matcher.group(3) == null ? 0 : Integer.parseInt(matcher.group(3)),
+                    matcher.group(4) == null ? null : Integer.valueOf(matcher.group(4))));
         } catch (NumberFormatException exception) {
             return Optional.empty();
         }
@@ -97,11 +102,16 @@ record ElideVersion(int major, int minor, int patch) implements Comparable<Elide
             return byMajor;
         }
         int byMinor = Integer.compare(minor, other.minor);
-        return byMinor != 0 ? byMinor : Integer.compare(patch, other.patch);
+        if (byMinor != 0) return byMinor;
+        int byPatch = Integer.compare(patch, other.patch);
+        if (byPatch != 0) return byPatch;
+        // A final release follows every candidate for the same patch.
+        return java.util.Comparator.nullsLast(Integer::compare).compare(releaseCandidate, other.releaseCandidate);
     }
 
     @Override
     public String toString() {
-        return major + "." + minor + "." + patch;
+        return major + "." + minor + "." + patch
+                + (releaseCandidate == null ? "" : "-rc." + releaseCandidate);
     }
 }

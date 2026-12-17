@@ -1,5 +1,6 @@
-//amends "https://pkl.elide.dev/pkl/project.pkl"
 amends "elide:project.pkl"
+
+import "elide:Dependencies.pkl" as deps
 
 name = "elide"
 description = "Worker for Elide's Gradle integration"
@@ -11,10 +12,6 @@ scripts {
 }
 
 dependencies {
-  npm {
-    devPackages {
-      "@cloudflare/workers-types@4.20250313.0"
-      "wrangler@latest"
-    }
-  }
+  deps.npmDev("npm:@cloudflare/workers-types@4.20250313.0")
+  deps.npmDev("npm:wrangler@latest")
 }

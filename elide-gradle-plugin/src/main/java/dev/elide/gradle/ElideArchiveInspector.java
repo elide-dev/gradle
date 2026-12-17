@@ -13,6 +13,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Enumeration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -37,15 +39,15 @@ final class ElideArchiveInspector {
     /**
      * Verifies every entry of a downloaded, checksum-verified archive.
      *
-     * @throws GradleException if any entry escapes the staging directory or is a link
+     * @throws GradleException if any entry escapes the staging directory or contains an unsupported link
      */
-    static void requireSafeArchive(Path archive, ElidePlatform platform) {
+    static Map<String, String> requireSafeArchive(Path archive, ElidePlatform platform) {
         try {
             if (platform.archiveExtension().equals("zip")) {
                 inspectZip(archive);
-            } else {
-                inspectTar(archive);
+                return Map.of();
             }
+            return inspectTar(archive);
         } catch (IOException exception) {
             // Distinct from a rejected entry: nothing has been extracted at this point, and this is
             // what a truncated download or a proxy error page surfaces as.
@@ -53,26 +55,48 @@ final class ElideArchiveInspector {
         }
     }
 
-    private static void inspectTar(Path archive) throws IOException {
+    private static Map<String, String> inspectTar(Path archive) throws IOException {
+        Map<String, String> aliases = new HashMap<>();
         try (InputStream fileInput = Files.newInputStream(archive);
              InputStream gzipInput = new GZIPInputStream(new BufferedInputStream(fileInput));
              TarArchiveInputStream tarInput = new TarArchiveInputStream(gzipInput)) {
             TarArchiveEntry entry;
             while ((entry = tarInput.getNextTarEntry()) != null) {
-                // Hard links are rejected alongside symbolic links: both name a target outside the
-                // entry itself, and neither belongs in a runtime distribution. They are reported
-                // separately so the diagnostic says what the archive actually contains.
+                requireContainedName(entry.getName());
                 if (entry.isSymbolicLink()) {
-                    throw new GradleException(
-                            "Refusing symbolic link in Elide runtime archive: " + entry.getName());
+                    String name = entry.getName().replaceFirst("^\\./", "");
+                    String source = toolchainSource(name, entry.getLinkName());
+                    if (source == null || aliases.putIfAbsent(name, source) != null) {
+                        throw new GradleException(
+                                "Refusing symbolic link in Elide runtime archive: " + entry.getName());
+                    }
                 }
                 if (entry.isLink()) {
                     throw new GradleException(
                             "Refusing hard link in Elide runtime archive: " + entry.getName());
                 }
-                requireContainedName(entry.getName());
             }
         }
+        return Map.copyOf(aliases);
+    }
+
+    // Elide 1.7 ships these aliases in its Unix distributions. Never resolve archive-supplied
+    // link targets on disk. Map each known pair to the regular file or directory to copy.
+    private static String toolchainSource(String name, String target) {
+        if (name.equals("lib/svm/builder/clibraries") && target.equals("../clibraries")) {
+            return "lib/svm/clibraries";
+        }
+        String bin = "lib/llvm/toolchain/bin/";
+        if (!name.startsWith(bin)) return null;
+        String expected = switch (name.substring(bin.length())) {
+            case "clang++", "ld.lld", "ld64.lld", "wasm-ld", "arm64-apple-darwin-clang",
+                    "x86_64-unknown-linux-gnu-clang", "aarch64-unknown-linux-gnu-clang",
+                    "aarch64-unknown-linux-gnu-hwasan-clang" -> "clang";
+            case "arm64-apple-darwin-clang++", "x86_64-unknown-linux-gnu-clang++",
+                    "aarch64-unknown-linux-gnu-clang++", "aarch64-unknown-linux-gnu-hwasan-clang++" -> "clang++";
+            default -> null;
+        };
+        return target.equals(expected) ? bin + "clang" : null;
     }
 
     /**

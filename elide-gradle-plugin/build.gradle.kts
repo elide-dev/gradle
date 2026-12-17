@@ -137,13 +137,13 @@ tasks.register<Sync>("benchmarkClasspath") {
 }
 
 // Add a source set and a task for a functional test suite
-val functionalTest: SourceSet by sourceSets.creating
+val functionalTest = sourceSets.create("functionalTest")
 
 configurations[functionalTest.implementationConfigurationName].extendsFrom(configurations.testImplementation.get())
 configurations[functionalTest.runtimeOnlyConfigurationName].extendsFrom(configurations.testRuntimeOnly.get())
 
-val compatibilityTest: SourceSet by sourceSets.creating
-val currentToolchainTest: SourceSet by sourceSets.creating
+val compatibilityTest = sourceSets.create("compatibilityTest")
+val currentToolchainTest = sourceSets.create("currentToolchainTest")
 val realRuntimeSmokeSourceSet = sourceSets.create("realRuntimeSmoke")
 gradlePlugin.testSourceSets(functionalTest, compatibilityTest, currentToolchainTest, realRuntimeSmokeSourceSet)
 
@@ -237,9 +237,9 @@ val currentToolchainConsumerTest = tasks.register<Test>("currentToolchainConsume
 }
 
 val requestedSmokeRuntimeMode = providers.gradleProperty("elide.runtime.mode").orElse("MANAGED")
-val managedSmokeRuntimeVersion = "1.5.1+20260903"
+val managedSmokeRuntimeVersion = "1.7.0-rc.1"
 
-val realRuntimeSmoke by tasks.registering(Test::class) {
+val realRuntimeSmoke = tasks.register<Test>("realRuntimeSmoke") {
     group = "verification"
     description = "Verifies real managed Elide provisioning, dependency installation, compilation, and execution."
     testClassesDirs = realRuntimeSmokeSourceSet.output.classesDirs

@@ -28,11 +28,11 @@ class ElideReleaseTest {
         ElidePlatform linux = ElidePlatform.detect("Linux", "amd64");
 
         assertEquals(
-                "https://github.com/elide-dev/elide/releases/download/v1.6.0-rc.2/elide.linux-amd64.tgz",
-                new ElideRelease(base, "1.6.0-rc.2", linux).archiveUri().toString());
+                "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/elide.linux-amd64.tgz",
+                new ElideRelease(base, "1.7.0-rc.1", linux).archiveUri().toString());
         assertEquals(
-                "https://github.com/elide-dev/elide/releases/download/v1.6.0-rc.2/elide.linux-amd64.tgz",
-                new ElideRelease(base, "v1.6.0-rc.2", linux).archiveUri().toString());
+                "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/elide.linux-amd64.tgz",
+                new ElideRelease(base, "v1.7.0-rc.1", linux).archiveUri().toString());
         assertEquals("v1.6.0", new ElideRelease(base, "1.6.0", linux).tag());
         assertEquals("1.5.1+20260903", new ElideRelease(base, "1.5.1+20260903", linux).tag());
         assertEquals("fixture-1.0", new ElideRelease(base, "fixture-1.0", linux).tag());

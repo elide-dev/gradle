@@ -106,7 +106,7 @@ class RuntimeSelectionFunctionalTest {
                 .buildAndFail();
 
         assertTrue(result.getOutput().contains("reports version 1.4.9"), result.getOutput());
-        assertTrue(result.getOutput().contains("1.5.1 or newer is required"), result.getOutput());
+        assertTrue(result.getOutput().contains("1.7.0-rc.1 or newer is required"), result.getOutput());
     }
 
     @Test
@@ -144,7 +144,7 @@ class RuntimeSelectionFunctionalTest {
                 "The version-reporting fixture is a POSIX shell script.");
         Path projectDirectory = temporaryDirectory.resolve("newer-path");
         Path executableDirectory = projectDirectory.resolve("bin");
-        // Newer than the configured 1.5.1, and numerically so: 1.10.0 must not be read as 1.1.
+        // Newer than the configured 1.7.0-rc.1, and numerically so: 1.10.0 must not be read as 1.1.
         writeVersionReportingExecutable(executableDirectory, "1.10.0+20270101.aaaaaaa");
         Files.createDirectories(projectDirectory.resolve("src/main/java/example"));
         Files.writeString(projectDirectory.resolve("src/main/java/example/Fixture.java"), """
@@ -232,7 +232,7 @@ class RuntimeSelectionFunctionalTest {
                             // The PATH variant is version-probed, so the fixture must answer
                             // --version, without recording it: the log below is asserted against.
                             // Tracks ElideExtension.DEFAULT_RUNTIME_VERSION; update both together.
-                            + "if [ \"${1-}\" = '--version' ]; then printf '1.5.1+20260903.fixture\\n'; exit 0; fi\n"
+                            + "if [ \"${1-}\" = '--version' ]; then printf '1.7.0-rc.1+fixture\\n'; exit 0; fi\n"
                             + "printf '%s\\n' \"$*\" >> '" + shellQuote(invocationLog) + "'\n");
         }
         executable.toFile().setExecutable(true);

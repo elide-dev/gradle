@@ -27,7 +27,7 @@ plugins {
 elide {
     runtime {
         mode = ElideRuntimeMode.MANAGED
-        version = "1.5.1+20260903"
+        version = "1.7.0-rc.1"
     }
 }
 ```
@@ -82,7 +82,7 @@ computed. Applying the plugin still executes nothing, and configuration-only inv
 
 Use `PATH` to forbid managed runtime archive/checksum downloads and require an installed runtime. Other opt-in tasks such
 as `elide install` may still resolve project dependencies. Use `MANAGED` to require the exact configured version and never
-silently use an installed runtime. The pinned default managed version is `1.5.1+20260903`; set `runtimeVersion` to another
+silently use an installed runtime. The pinned default managed version is `1.7.0-rc.1`; set `runtimeVersion` to another
 release when that release publishes a matching asset.
 
 ```kotlin
@@ -91,7 +91,7 @@ import dev.elide.gradle.ElideRuntimeMode
 elide {
     runtime {
         mode = ElideRuntimeMode.MANAGED
-        version = "1.5.1+20260903"
+        version = "1.7.0-rc.1"
     }
 }
 ```
@@ -263,7 +263,7 @@ See [integration testing](docs/testing.md) for the required native CI suite, cov
 ### Releasing
 
 Set `version` in `gradle.properties`, move the `CHANGELOG.md` **Unreleased** entries under that version, merge, and
-push a tag named after the version (`1.1.0`). The `Release` workflow creates the GitHub release and publishes both
+push a tag named after the version (`1.2.0`). The `Release` workflow creates the GitHub release and publishes both
 plugins and the catalog to Maven Central, which needs the `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (Central
 Portal user token) and `GPG_SIGNING_KEY` (base64-encoded signing key) secrets, plus `GPG_SIGNING_PASSPHRASE` when the key
 has one.
