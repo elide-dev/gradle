@@ -16,4 +16,4 @@ exec "$root/gradlew" -p "$root/benchmarks/$variant" \
   --max-workers=2 --console=plain \
   -Porg.gradle.java.installations.auto-detect=false \
   -Porg.gradle.java.installations.auto-download=false \
-  "-Porg.gradle.java.installations.paths=$JAVA_HOME" clean build
+  "-Porg.gradle.java.installations.paths=$JAVA_HOME" clean build "${@:2}"

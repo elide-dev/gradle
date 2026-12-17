@@ -6,11 +6,11 @@ cd "$root"
 mkdir -p benchmarks/build
 java_command=${JAVA_HOME:+$JAVA_HOME/bin/}java
 
-# Use the exact measured commands offline, twice: every round must really compile.
+# Add process logging only during verification. Run offline twice: every round must really compile.
 for variant in javac elide; do
   for round in 1 2; do
     log="benchmarks/build/$variant-$round.log"
-    bash benchmarks/run.sh "$variant" > "$log" 2>&1 || { cat "$log"; exit 1; }
+    bash benchmarks/run.sh "$variant" --info > "$log" 2>&1 || { cat "$log"; exit 1; }
     for task in compileJava compileTestJava cliTest jar distTar distZip; do
       if ! grep -qx "> Task :$task" "$log"; then
         echo "$variant round $round did not execute $task" >&2
@@ -19,10 +19,11 @@ for variant in javac elide; do
       fi
     done
     if [[ "$variant" == elide ]]; then
-      # The pinned native compiler reports each source set. Catch accidental fallback to javac.
-      for source_set in main test; do
-        if ! grep -q "Java sources compiled to .$source_set." "$log"; then
-          echo "Elide did not report compiling $source_set in round $round" >&2
+      # Elide 1.7 is quiet on success. Check Gradle's actual compiler launch for each task.
+      for task in compileJava compileTestJava; do
+        if ! grep -E '^Starting process .* dev[.]elide[.]gradle[.]ElideJavaCompilerLauncher .* javac -- @' "$log" |
+            grep -F "/$task/java-compiler-args.txt" >/dev/null; then
+          echo "Gradle did not launch Elide for $task in round $round" >&2
           cat "$log"
           exit 1
         fi
