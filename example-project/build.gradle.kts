@@ -9,7 +9,7 @@ application {
 }
 
 repositories {
-  mavenCentral()
+  maven("https://maven.pkg.st")
 }
 
 tasks.withType<JavaCompile>().configureEach {

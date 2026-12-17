@@ -55,7 +55,7 @@ jobs:
             elide-gradle-catalog/build/version-catalog/libs.versions.toml
 
   maven-central:
-    name: "Maven Central"
+    name: "Sign artifacts and attempt Maven Central publication"
     needs: github-release
     runs-on: ubuntu-latest
     permissions:
@@ -66,16 +66,12 @@ jobs:
         with:
           disable-sudo: true
           egress-policy: audit
-      - name: "Check: Publishing secrets"
+      - name: "Check: Signing secrets"
         env:
-          CENTRAL_USER: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          CENTRAL_TOKEN: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           GPG_PASSPHRASE: ${{ secrets.GPG_SIGNING_PASSPHRASE }}
           GPG_KEY: ${{ secrets.GPG_SIGNING_KEY }}
         run: |
           missing=""
-          [ -n "$CENTRAL_USER" ] || missing="$missing MAVEN_CENTRAL_USERNAME"
-          [ -n "$CENTRAL_TOKEN" ] || missing="$missing MAVEN_CENTRAL_PASSWORD"
           [ -n "$GPG_PASSPHRASE" ] || missing="$missing GPG_SIGNING_PASSPHRASE"
           [ -n "$GPG_KEY" ] || missing="$missing GPG_SIGNING_KEY"
           if [ -n "$missing" ]; then
@@ -94,7 +90,8 @@ jobs:
           java-version: "17"
       - name: "Setup: Gradle"
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
-      - name: "Publish: Maven Central"
+      - name: "Sign locally and publish to Maven Central"
+        shell: bash
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
@@ -110,4 +107,16 @@ jobs:
           # Actions masks the base64 secret, not the armored lines.
           while IFS= read -r line; do [ -n "$line" ] && echo "::add-mask::$line"; done <<< "$ORG_GRADLE_PROJECT_signingInMemoryKey"
           export ORG_GRADLE_PROJECT_signingInMemoryKey
-          ./gradlew --no-daemon :elide-gradle-plugin:publishToMavenCentral :elide-gradle-catalog:publishToMavenCentral
+          # Require all artifacts and signatures before attempting the optional remote upload.
+          ./gradlew --no-daemon publishAllPublicationsToMavenRepository
+
+          if [[ -z "$ORG_GRADLE_PROJECT_mavenCentralUsername" || -z "$ORG_GRADLE_PROJECT_mavenCentralPassword" ]]; then
+            result="Skipped Maven Central publication because credentials are missing."
+          elif ./gradlew --no-daemon :elide-gradle-plugin:publishToMavenCentral :elide-gradle-catalog:publishToMavenCentral; then
+            echo "Maven Central publication succeeded." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          else
+            result="Maven Central publication failed. Check the Gradle output above for the Sonatype response."
+          fi
+          echo "::warning::$result"
+          echo "$result The GitHub release is available." >> "$GITHUB_STEP_SUMMARY"

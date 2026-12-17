@@ -1,7 +1,8 @@
 pluginManagement {
+    providers.gradleProperty("elidePluginSource").orNull?.let { includeBuild(it) }
     repositories {
-        mavenCentral()
-        gradlePluginPortal()
+        maven("https://gradle.pkg.st")
+        maven("https://maven.pkg.st")
     }
 }
 

@@ -5,8 +5,12 @@ selection is explicit, reproducible, and safe to use with the configuration cach
 
 ### Installation
 
-Apply the settings plugin once and select the Elide runtime for the build. The settings plugin release and Elide runtime
-version are independent coordinates. The plugins are published to Maven Central, so add it to the plugin repositories.
+Use [pkg.st](https://pkg.st/docs/quickstart.md) for Gradle plugins and Maven dependencies. Configure both
+repositories in `pluginManagement` so Gradle can resolve plugin markers and their dependencies.
+
+**For 1.2.0**, unpack the [tagged source](https://github.com/elide-dev/gradle/archive/refs/tags/1.2.0.zip) beside
+your project. The mirrors do not yet serve this version, so the example includes the plugin build from that directory.
+For versions available on pkg.st, omit the `includeBuild` line.
 
 **`settings.gradle.kts`**
 
@@ -15,9 +19,10 @@ import dev.elide.gradle.ElideRuntimeMode
 
 pluginManagement {
     repositories {
-        mavenCentral()
-        gradlePluginPortal()
+        maven("https://gradle.pkg.st")
+        maven("https://maven.pkg.st")
     }
+    includeBuild("../gradle-1.2.0")
 }
 
 plugins {
@@ -38,6 +43,10 @@ elide {
 plugins {
     id("dev.elide")
     java
+}
+
+repositories {
+    maven("https://maven.pkg.st")
 }
 
 elide {
@@ -243,13 +252,16 @@ cd example-project
 ```
 
 The example uses the plugin from this checkout, compiles with Elide, and prints `Hello, World!`. Gradle resolves Guava
-and its transitive dependencies from Maven Central and targets Java 17 bytecode. Configuration caching is enabled. No
+and its transitive dependencies through pkg.st and targets Java 17 bytecode. Configuration caching is enabled. No
 manual `elide install` is needed; if Elide is absent from PATH, the plugin prepares the pinned managed runtime. After the first successful build,
 `./gradlew clean build run --offline` can reuse the downloaded dependencies and runtime.
 
 The greeting uses Guava's `SettableFuture`, so building and running it checks both direct and transitive dependencies.
 `./gradlew :elide-gradle-plugin:realRuntimeSmoke` from the repository root also tests a fresh copy of this example with
 a managed runtime, configuration-cache reuse, and an offline rebuild.
+
+To run `example-project-remote` before the plugin reaches the mirrors, pass `-PelidePluginSource=..` to both
+Gradle commands from that directory. This selects the plugin from this checkout.
 
 The optional Elide-owned dependency installation mode above requires separate preparation when dependencies exist only
 in `.dev/dependencies/m2`: run `./gradlew elideInstall` before invoking `build` or `run`. Gradle can resolve those
@@ -263,7 +275,9 @@ See [integration testing](docs/testing.md) for the required native CI suite, cov
 ### Releasing
 
 Set `version` in `gradle.properties`, move the `CHANGELOG.md` **Unreleased** entries under that version, merge, and
-push a tag named after the version (`1.2.0`). The `Release` workflow creates the GitHub release and publishes both
-plugins and the catalog to Maven Central, which needs the `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (Central
-Portal user token) and `GPG_SIGNING_KEY` (base64-encoded signing key) secrets, plus `GPG_SIGNING_PASSPHRASE` when the key
-has one.
+push a tag named after the version (`1.2.0`). The release workflow requires a successful GitHub release and signed
+local Maven publications. Configure `GPG_SIGNING_KEY` (base64) and `GPG_SIGNING_PASSPHRASE` for signing.
+
+The workflow attempts Maven Central publication with `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`.
+Missing Central credentials or a failed upload produce a warning and a job summary. Check that summary before
+announcing repository availability. pkg.st mirrors upstream artifacts and cannot serve an unpublished version.

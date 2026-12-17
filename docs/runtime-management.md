@@ -34,7 +34,7 @@ and not for configuration-only invocations such as `./gradlew help`.
 `resolveElideFromPath` property remains for source compatibility: an explicitly supplied `true` selects `PATH`, and an
 explicit `false` selects `MANAGED`.
 
-For example, select and pin the managed runtime once in the consumer settings script before invoking
+After [configuring pkg.st and the 1.2.0 source build](../README.md#installation), pin the managed runtime in the settings script before invoking
 `./gradlew prepareElideRuntime`:
 
 ```kotlin

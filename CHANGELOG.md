@@ -8,6 +8,11 @@ release is cut.
 
 ## [Unreleased]
 
+### Changed
+
+- Recommend pkg.st for Gradle and Maven resolution. Use the included build for versions missing from the mirrors.
+- Report Maven Central upload failures as release warnings. GitHub publication and artifact signing remain required.
+
 ## [1.2.0] - 2026-12-17
 
 ### Added
