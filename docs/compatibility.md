@@ -28,7 +28,7 @@ cache contract.
 
 1. Remove the manually created `$JAVA_HOME/bin/elide-javac` (or `%JAVA_HOME%\\bin\\elide-javac`) file. The plugin now
    launches the selected Elide executable through its Java entry point and never writes below `JAVA_HOME`.
-2. Follow the [pkg.st setup](../README.md#installation), including the source build for 1.2.0, then configure `settings.gradle.kts`:
+2. Follow the [repository setup](../README.md#installation) for Elide Maven and pkg.st, then configure `settings.gradle.kts`:
 
    ```kotlin
    import dev.elide.gradle.ElideRuntimeMode

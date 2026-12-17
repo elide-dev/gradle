@@ -10,7 +10,8 @@ release is cut.
 
 ### Changed
 
-- Recommend pkg.st for Gradle and Maven resolution. Use the included build for versions missing from the mirrors.
+- Resolve Elide plugins and the catalog directly from `maven.elide.dev` and public dependencies through pkg.st.
+- Stage signed Elide Maven publications and validate both plugin IDs before publishing to the Gradle Plugin Portal.
 - Report Maven Central upload failures as release warnings. GitHub publication and artifact signing remain required.
 
 ## [1.2.0] - 2026-12-17

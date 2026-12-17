@@ -5,7 +5,7 @@ plugins {
 }
 
 application {
-  mainClass = "com.example.HelloWorld"
+  mainClass.set("com.example.HelloWorld")
 }
 
 elide {
@@ -17,7 +17,7 @@ elide {
   compiler = true
 
   // Use the project's `elide.pkl` manifest to resolve dependencies and create tasks.
-  manifest = layout.projectDirectory.file("elide.pkl")
+  manifest.set(layout.projectDirectory.file("elide.pkl"))
 }
 
 dependencies {

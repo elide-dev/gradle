@@ -5,12 +5,8 @@ selection is explicit, reproducible, and safe to use with the configuration cach
 
 ### Installation
 
-Use [pkg.st](https://pkg.st/docs/quickstart.md) for Gradle plugins and Maven dependencies. Configure both
-repositories in `pluginManagement` so Gradle can resolve plugin markers and their dependencies.
-
-**For 1.2.0**, unpack the [tagged source](https://github.com/elide-dev/gradle/archive/refs/tags/1.2.0.zip) beside
-your project. The mirrors do not yet serve this version, so the example includes the plugin build from that directory.
-For versions available on pkg.st, omit the `includeBuild` line.
+Use Elide's Maven repository for the plugin and version catalog. Add [pkg.st](https://pkg.st/docs/quickstart.md)
+for Gradle Plugin Portal artifacts and public Maven dependencies. The plugin and runtime versions are independent.
 
 **`settings.gradle.kts`**
 
@@ -19,10 +15,16 @@ import dev.elide.gradle.ElideRuntimeMode
 
 pluginManagement {
     repositories {
+        maven("https://maven.elide.dev") {
+            content {
+                includeGroup("dev.elide")
+                includeGroup("dev.elide.settings")
+                includeGroup("dev.elide.gradle")
+            }
+        }
         maven("https://gradle.pkg.st")
         maven("https://maven.pkg.st")
     }
-    includeBuild("../gradle-1.2.0")
 }
 
 plugins {
@@ -59,6 +61,21 @@ Apply `dev.elide` only to projects that use Elide. Non-participating and aggrega
 `configure<ElideSettingsExtension> { runtime { ... } }`; newer Gradle versions provide the `elide` accessor shown above.
 The settings and project plugins ship in the same implementation artifact, so the versioned settings plugin makes the
 unversioned `dev.elide` project plugin available to participating projects.
+
+To import the catalog, add this block to `settings.gradle.kts`. Plugin repositories and dependency repositories are
+configured separately.
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        maven("https://maven.elide.dev") { content { includeGroup("dev.elide.gradle") } }
+        maven("https://maven.pkg.st")
+    }
+    versionCatalogs {
+        create("elideLibs") { from("dev.elide.gradle:elide-gradle-catalog:1.2.0") }
+    }
+}
+```
 
 To keep the runtime version in a consumer catalog, declare an `elide` entry under `[versions]` and replace the direct
 version with `versionFrom("libs", "elide")`. The settings plugin's own version stays written literally in
@@ -260,8 +277,8 @@ The greeting uses Guava's `SettableFuture`, so building and running it checks bo
 `./gradlew :elide-gradle-plugin:realRuntimeSmoke` from the repository root also tests a fresh copy of this example with
 a managed runtime, configuration-cache reuse, and an offline rebuild.
 
-To run `example-project-remote` before the plugin reaches the mirrors, pass `-PelidePluginSource=..` to both
-Gradle commands from that directory. This selects the plugin from this checkout.
+To test the published plugin from `maven.elide.dev`, run `./gradlew elideInstall` then `./gradlew build run`
+from `example-project-remote`.
 
 The optional Elide-owned dependency installation mode above requires separate preparation when dependencies exist only
 in `.dev/dependencies/m2`: run `./gradlew elideInstall` before invoking `build` or `run`. Gradle can resolve those
@@ -277,6 +294,28 @@ See [integration testing](docs/testing.md) for the required native CI suite, cov
 Set `version` in `gradle.properties`, move the `CHANGELOG.md` **Unreleased** entries under that version, merge, and
 push a tag named after the version (`1.2.0`). The release workflow requires a successful GitHub release and signed
 local Maven publications. Configure `GPG_SIGNING_KEY` (base64) and `GPG_SIGNING_PASSPHRASE` for signing.
+
+The Gradle Plugin Portal job validates and publishes both plugin IDs with `GRADLE_PUBLISH_KEY` and
+`GRADLE_PUBLISH_SECRET`. To submit an existing immutable release, run the **Gradle Plugin Portal** workflow
+with its tag. Manual runs validate only unless you clear that option.
+
+The release run also stages a signed `elide-maven-<version>` artifact for the Elide Maven repository. With the
+publisher's `r2:` remote configured, download it into an empty directory. Publish the newest release only, verify
+the immutable files first, then update the Maven metadata.
+
+```bash
+set -e
+version=1.2.0  # Replace with the new release tag.
+stage=$(mktemp -d)
+gh run download "$RUN_ID" -n "elide-maven-$version" -D "$stage"
+cd "$stage"
+find dev -type f -path "*/$version/*" > version.files
+find dev -type f -name 'maven-metadata.xml*' > metadata.files
+rclone copy . r2:elide-maven --files-from version.files --immutable --checksum
+rclone check . r2:elide-maven --files-from version.files --one-way
+rclone copy . r2:elide-maven --files-from metadata.files --checksum
+rclone check . r2:elide-maven --files-from metadata.files --one-way
+```
 
 The workflow attempts Maven Central publication with `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`.
 Missing Central credentials or a failed upload produce a warning and a job summary. Check that summary before
