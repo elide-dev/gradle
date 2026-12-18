@@ -78,4 +78,35 @@ class RealNativeIntegrationFunctionalTestElideTest {
         assertEquals(failures == 2, jvm.contains("second assertion"), jvm);
         assertFalse(jvm.contains("first failure"), jvm);
     }
+
+    @Test
+    void longRunningProgramStopsAndRestartsFromCachedConfiguration(@TempDir Path project) throws Exception {
+        Path executable = Path.of(System.getenv("ELIDE_INTEGRATION_EXECUTABLE"));
+        Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'cancel-smoke'\n");
+        Files.writeString(project.resolve("build.gradle"), """
+                plugins { id 'dev.elide' }
+                elide { runtime { executable = layout.projectDirectory.file('%s') } }
+                elideRun {
+                    entryFile.set(layout.projectDirectory.file("loop.js"))
+                    timeout.set(java.time.Duration.ofSeconds(6))
+                }
+                """.formatted(executable.toAbsolutePath().toString().replace("\\", "/").replace("'", "\\'")));
+        Path script = project.resolve("loop.js");
+        Files.writeString(script, """
+                const fs = require('node:fs');
+                fs.writeFileSync('loop.pid', String(process.pid));
+                setInterval(() => {}, 1000);
+                setTimeout(() => process.exit(1), 45000);
+                """);
+        var runner = GradleRunner.create().withPluginClasspath().withProjectDir(project.toFile())
+                .withArguments("elideRun", "--warning-mode=fail", "--configuration-cache",
+                        "--configuration-cache-problems=fail", "--max-workers=2");
+        var failure = runner.buildAndFail().getOutput();
+        assertTrue(failure.contains("timeout"), failure);
+        long pid = Long.parseLong(Files.readString(project.resolve("loop.pid")).trim());
+        assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
+        Files.writeString(script, "console.log('restarted program');");
+        var replay = runner.build().getOutput();
+        assertTrue(replay.contains("Reusing configuration cache") && replay.contains("restarted program"), replay);
+    }
 }
