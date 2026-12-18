@@ -1,0 +1,4 @@
+amends "elide:project.pkl"
+
+name = "tools"
+extensions { "file:tasks.js" }

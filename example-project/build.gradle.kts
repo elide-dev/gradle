@@ -5,7 +5,7 @@ plugins {
 }
 
 application {
-  mainClass = "com.example.HelloWorld"
+  mainClass.set("com.example.HelloWorld")
 }
 
 repositories {

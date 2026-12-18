@@ -1,76 +1,99 @@
 # Runtime management
 
-The settings plugin defines one Elide runtime policy for the build. Projects opt in independently by applying `dev.elide`.
-Selection is lazy: applying the project plugin registers the extension and task wiring, but does not download, extract,
-or execute Elide. Invoke `prepareElideRuntime` directly or let a consuming task depend on it. No runtime mode creates or
-modifies files below `JAVA_HOME`.
+Apply `dev.elide.settings` once to share runtime conventions. Apply `dev.elide` to each participating
+project. The project plugin also works on its own with the defaults below.
+
+Applying the plugin registers tasks and providers. A command such as `./gradlew help` needs no runtime
+probe or download. Tasks that use Elide request `prepareElideRuntime` automatically. You can also run
+`./gradlew prepareElideRuntime` explicitly to prepare a managed installation. The plugin leaves
+`JAVA_HOME` untouched.
 
 ## Modes and precedence
 
-`ElideRuntimeMode` has three values:
-
-| Mode | Selection | Network behavior |
+| Mode | Selection order | Managed preparation |
 | --- | --- | --- |
-| `AUTO` | Explicit executable, then the first usable executable on `PATH`, then managed runtime | May download only when it reaches managed fallback |
-| `PATH` | Explicit executable, then the first usable executable on `PATH`; no fallback | Never downloads or extracts a managed runtime; its preparation task is skipped |
-| `MANAGED` | The configured version and platform cache entry | Downloads on a cache miss unless Gradle is offline |
+| `AUTO` (default) | Explicit executable, compatible executable on `PATH`, managed runtime | Downloads on a managed cache miss unless offline |
+| `PATH` | Explicit executable, compatible executable on `PATH` | Skipped. Fails if neither source is usable. |
+| `MANAGED` | Configured version for this platform | Downloads on a cache miss unless offline |
 
-In `AUTO`, an explicit executable is considered before `PATH`. A PATH lookup preserves directory order and uses the
-platform executable name (`elide` on Unix-like systems and `elide.exe` on Windows). Unix candidates must be regular
-executable files; Windows candidates must be regular files. `MANAGED` intentionally ignores explicit and PATH candidates.
+### Set a build-wide default
 
-Each `PATH` candidate is additionally run with `--version` and must report at least the configured `runtime.version`.
-Only the semantic version is compared, so `1.7.0-rc.1+6468be89` satisfies a requirement of `1.7.0-rc.1`, and
-numbered candidates sort before the final release. Components compare numerically, so `1.10.0` is newer than `1.9.9`. Candidates are probed in directory order and
-probing stops at the first acceptable one; a candidate whose version cannot be read is treated as unusable. In `AUTO`
-an out-of-date candidate is skipped and selection falls through to the managed runtime, so a stale installed Elide
-causes a download rather than a surprising toolchain. In `PATH` the build fails and names both versions. An explicit
-`runtime.executable` is a deliberate choice and is never probed.
-
-Probing starts a process, so it happens only when a task actually needs the runtime — not when the plugin is applied,
-and not for configuration-only invocations such as `./gradlew help`.
-
-`runtime.executable` is the explicit project override. `runtime.version` defaults to `1.7.0-rc.1`. The deprecated
-`resolveElideFromPath` property remains for source compatibility: an explicitly supplied `true` selects `PATH`, and an
-explicit `false` selects `MANAGED`.
-
-After [configuring Elide Maven and pkg.st](../README.md#installation), pin the managed runtime in the settings script before invoking
-`./gradlew prepareElideRuntime`:
+Follow the [published installation guide](../README.md#installation) or use the
+[development checkout](compatibility.md#published-plugin-and-development-checkout). In
+`settings.gradle.kts`, configure the runtime after applying `dev.elide.settings`. The runtime version
+is independent of the Gradle plugin version. The current default is `1.7.0-rc.1`.
 
 ```kotlin
-import dev.elide.gradle.ElideRuntimeMode
-
-plugins {
-    id("dev.elide.settings") version "1.2.0"
-}
-
 elide {
     runtime {
-        mode = ElideRuntimeMode.MANAGED
+        mode = dev.elide.gradle.ElideRuntimeMode.MANAGED
         version = "1.7.0-rc.1"
     }
 }
 ```
 
-The runtime version can instead come from a version catalog with `versionFrom("libs", "elide")`. The settings plugin
-shares the resolved policy and managed-preparation coordination across every opted-in project in a multi-project build.
+For Gradle 7.x Kotlin settings scripts, replace the outer `elide {` with
+`configure<dev.elide.gradle.ElideSettingsExtension> {`. In this checkout the settings plugin's
+[`pkgSt()` option](pkg-st.md) routes Gradle plugin and library repositories. Managed runtime downloads
+use GitHub Releases independently.
+
+To read the runtime version from the `[versions]` section of `gradle/libs.versions.toml`, replace the
+`version` assignment with `versionFrom("libs", "elide")`. Choose either a direct version or a catalog
+entry. Managed provisioning requires a concrete version. Ranges, `latest.release` and wildcards such
+as `1.7.+` cannot identify a release archive.
+
+### Override a single project
+
+In a project's `build.gradle.kts`, set the runtime properties that differ from the settings convention.
+For a local installation, configure both the mode and executable. A project inheriting `MANAGED`
+ignores explicit executables and `PATH`.
+
+```kotlin
+elide {
+    runtime {
+        mode = dev.elide.gradle.ElideRuntimeMode.PATH
+        executable = layout.projectDirectory.file("tools/elide")
+    }
+}
+```
+
+On Windows use the corresponding path to `elide.exe`. The deprecated `resolveElideFromPath` switch
+overrides `runtime.mode` when explicitly set. Remove it when migrating. Its `true` value selects
+`PATH` and `false` selects `MANAGED`.
+
+### How local selection works
+
+An explicit `runtime.executable` must be a regular file with execute permission on Unix, or a regular
+file on Windows. A usable explicit executable bypasses version probing. For an unusable path the
+plugin warns and continues with the next source allowed by the mode.
+
+The plugin searches `PATH` in directory order for `elide` on Unix or `elide.exe` on Windows.
+With a concrete semantic `runtime.version`, it probes candidates with `--version` until one meets
+that minimum. An unreadable or older candidate is skipped. If all candidates fail, `AUTO` falls
+back to managed preparation and `PATH` fails with a diagnostic.
+
+Probes run when Gradle first needs the executable, which can happen while calculating the task graph.
+Gradle tracks probe results as configuration cache inputs and can recheck them on reuse. The comparison
+ignores build metadata, so `1.7.0-rc.1+6468be89` meets `1.7.0-rc.1`. A final release sorts after its
+numbered release candidates. Choose `MANAGED` to pin the exact distribution.
+
+If a configured version cannot be parsed as a semantic version, the plugin warns and skips the
+`PATH` version check. In `PATH` mode only, an unavailable catalog or alias also skips this check.
+Use `--info` for the reason.
 
 ## Managed release assets
 
-Production releases are read from:
+The plugin downloads from GitHub Releases using this URL pattern.
 
 ```text
 https://github.com/elide-dev/elide/releases/download/<tag>/<asset>
 ```
 
-The tag is the version itself for nightlies (`1.5.1+20260903`) and the version with a leading `v` for releases and
-release candidates: `version = "1.7.0-rc.1"` downloads from the `v1.7.0-rc.1` release. A configured leading `v` is
-kept as written.
+Release and release candidate tags have a leading `v`, so `1.7.0-rc.1` uses `v1.7.0-rc.1`.
+The plugin keeps an existing `v` prefix and uses nightly tags such as `1.5.1+20260903` as written.
 
-Elide 1.7 Unix archives include LLVM and SVM aliases. The installer copies their known targets after extraction
-so the runtime cache contains ordinary files and directories. Other archive links are rejected.
-
-For the pinned `1.7.0-rc.1` release, the available assets are:
+The pinned [1.7.0-rc.1 release](https://github.com/elide-dev/elide/releases/tag/v1.7.0-rc.1)
+publishes these managed assets.
 
 | Platform | Archive | Executable in archive |
 | --- | --- | --- |
@@ -79,115 +102,93 @@ For the pinned `1.7.0-rc.1` release, the available assets are:
 | macOS arm64 | `elide.macos-arm64.tgz` | `bin/elide` |
 | Windows amd64 | `elide.windows-amd64.zip` | `bin/elide.exe` |
 
-This release does not publish `elide.macos-amd64.tgz`. Therefore `MANAGED` is unavailable on Intel macOS for this
-pinned version and fails when the missing archive is requested. `PATH` and an explicit `elideBin` remain supported there.
-The resolver detects the host platform before runtime selection. Unknown operating systems, Windows ARM64, and other
-unsupported combinations therefore fail with `Unsupported Elide platform: <os>/<arch>` before PATH or explicit fallback
-is considered; use a supported host/platform. macOS amd64 is a recognized platform mapping, but this pinned release lacks
-its managed asset, so PATH or `elideBin` can be used there.
+The plugin recognizes Intel macOS, but this release has no macOS amd64 archive. Use `PATH` with
+a compatible installation or set `runtime.executable` in `PATH` or `AUTO` mode. Platform detection
+precedes runtime selection. Unsupported hosts, including Windows arm64, fail before local lookup.
 
-The plugin requests the archive and its adjacent `.sha256` file. It parses one 64-character SHA-256 value, hashes the
-downloaded archive, and compares the values before extraction. The verified archive's entry metadata is then inspected
-before anything is written to disk: any entry naming an absolute path or a `..` segment, and any symbolic or hard link,
-is refused with `Refusing Elide archive entry ...`, and the archive is discarded. Extraction occurs in a unique sibling
-staging directory;
-the expected executable is validated, Unix permissions are repaired when needed, `.complete` is written, and the
-completed directory is promoted into the cache while holding the platform lock. A failed download, checksum check,
-extraction, or validation cannot create a valid completion marker.
+The downloader fetches the adjacent `.sha256` file, checks the archive against its digest and
+inspects the archive before extraction. It rejects absolute paths, drive-qualified paths,
+`..` segments and hard links. Unix distributions include a small set of recognized LLVM and SVM
+symbolic links. The installer copies their known targets as ordinary files or directories and
+rejects other symbolic links.
+
+Preparation extracts into a unique staging directory beside the final cache entry, checks the
+executable, sets Unix permissions, writes `.complete` and promotes the prepared directory under
+a platform lock. A failed download or extraction cannot publish a completed entry.
 
 ## Cache layout and reuse
 
-The managed cache is shared through Gradle User Home:
+Managed installations are shared in Gradle User Home. They are separate from Gradle's build cache
+and the [project dependency repository](install.md) in `.dev/dependencies/m2`.
 
 ```text
 <GRADLE_USER_HOME>/caches/dev.elide/runtimes/<version>/<platform>/
 <GRADLE_USER_HOME>/caches/dev.elide/runtimes/<version>/<platform>.lock
 ```
 
-For example, the pinned Linux amd64 executable is:
+For example, the pinned Linux amd64 executable lives at the following path.
 
 ```text
 <GRADLE_USER_HOME>/caches/dev.elide/runtimes/1.7.0-rc.1/linux-amd64/bin/elide
 ```
 
-The runtime directory contains the extracted distribution and `.complete`, whose contents are the verified archive
-SHA-256. A cache hit requires a parseable completion marker and the expected regular executable (`bin/elide` or
-`bin/elide.exe`); Unix entries also require executable permission, while Windows accepts a regular `.exe` file. If a Unix
-cache entry loses its execute bit, preparation reacquires the platform lock and repairs the verified executable without
-downloading again. Builds coordinate preparation with the sibling `<platform>.lock`, so concurrent builds do not publish
-partial runtime directories.
+The `.complete` marker contains the verified archive digest. Reuse checks for a parseable marker and
+the expected regular executable. On Unix the task can repair a lost execute bit under the platform
+lock, including offline. Reuse does not rehash the extracted distribution.
 
-A managed cache entry is large. For `1.5.1+20260903` on Linux amd64 the archive download is roughly 753 MiB and the
-extracted entry is about **2.5 GB**, of which `bin/elide` is ~512 MB and `bin/elide.debug` is ~1.1 GB. Budget at least
-3 GB of free space per version/platform entry, and remember that each distinct version or platform is a separate entry.
-Provisioning extracts through the JVM's temporary directory, so a small `/tmp` (a 4 GB tmpfs, for example) can fail with
-`No space left on device` even when Gradle User Home has room; set `TMPDIR` to a location on disk if so.
+Allow space for both the downloaded archive and the expanded runtime during preparation.
+The extracted 1.7.0-rc.1 macOS arm64 installation takes approximately 1.5 GiB. Sizes vary by platform
+and release. Each version, platform and Gradle User Home has its own copy. The repository's managed
+smoke tests use isolated Gradle homes in temporary directories, so check the space available there too.
 
-To force a fresh download, stop builds using the cache and remove only the exact version/platform directory. The matching
-lock file may be removed only when no build can be preparing that version/platform; it is safe to leave it in place because
-the next build reuses or recreates it. Do not remove the parent `caches/dev.elide/runtimes` directory or another version's
-platform entries to clear one runtime. The managed runtime cache is separate from a project's `.dev/dependencies/m2`
-repository; deleting `.dev` does not remove a managed runtime.
+To force a fresh download, stop builds using the cache and remove only the exact version/platform
+directory. Leave the sibling lock file in place. Deleting a project's `.dev` directory has no effect
+on the managed runtime.
 
 ## Offline builds and network guarantees
 
-With `--offline`, managed preparation succeeds only when the selected cache entry is complete. A cache miss fails with
-this diagnostic, including the exact version and path:
+The checkout reads Gradle's offline flag again during task execution. On Gradle 7.4 and 7.5 this matters
+when an online build and an offline build share a configuration cache entry. A task's `offline` property
+can request stricter behavior. Setting it to false cannot override `--offline`. This covers the plugin's
+own resolution and supported CLI flags. Programs and tests you run can still issue network requests.
+
+Before going offline, use `MANAGED` and run `./gradlew prepareElideRuntime` in a connected build.
+Then run `./gradlew prepareElideRuntime --offline` with the same version, platform and Gradle User Home
+to verify reuse. A cache miss reports the requested version and directory.
 
 ```text
 Elide runtime version <version> is not cached at <GRADLE_USER_HOME>/caches/dev.elide/runtimes/<version>/<platform>
 ```
 
-The remedy is to run a connected build once (for example, `./gradlew prepareElideRuntime` after configuring `MANAGED` in
-the settings script), then rerun with `--offline`, or choose `PATH`/`runtime.executable` for an installed runtime. `PATH`
-mode has a hard managed-runtime network guarantee: it never downloads a managed runtime archive or checksum and never
-extracts that archive; the lazily registered preparation task is skipped. If `install = true`, its separate `elide install`
-task may still resolve project dependencies. If no usable executable is found, it
-fails with:
+With a local installation, choose `PATH` to prevent managed archive and checksum downloads. If
+`AUTO` selects a local executable during preparation, it skips the managed download. A later
+environment without that executable may therefore need a managed runtime.
 
-```text
-Elide PATH runtime was requested but no executable was found
-```
-
-The remedy is to install a compatible `elide`/`elide.exe` on `PATH`, set `runtime.executable`, or choose `MANAGED` in a
-connected build. `AUTO` can reach the managed-runtime network only after explicit and PATH lookup both fail and managed
-preparation is actually requested.
+Preparing the runtime alone does not populate Gradle's dependency cache or Elide's project
+dependencies. [`elideInstall`](install.md#incremental-and-offline-behavior) can reuse an up-to-date
+installation offline. It refuses to launch a required install offline, even with `--frozen`.
+Other commands, scripts and tests may have their own network requirements.
 
 ## Error remedies
 
 | Diagnostic | Remedy |
 | --- | --- |
-| `Unsupported Elide platform: ...` | For mapped macOS amd64 with its pinned asset absent, use `PATH` or explicit `elideBin`; unknown operating systems and Windows ARM64 require a supported host/platform because detection fails before runtime selection. |
-| `Unable to download <URI>: HTTP <status>` | Check the version, platform asset, network access, and GitHub release availability; use PATH/explicit runtime if the asset is unavailable. |
-| `Expected one SHA-256 checksum` | Check that the release `.sha256` asset contains exactly one 64-character hexadecimal digest, then retry from the official release. |
-| `SHA-256 mismatch for Elide archive <URI>` | Remove any failed staging files, verify the release/checksum source, retry, and report a changed or corrupt asset. Do not bypass verification. |
-| `Elide archive does not contain <filename>` | Use a release with the expected `bin/elide` or `bin/elide.exe` layout; the archive is not a usable Elide distribution. |
-| `Unable to set executable permissions for <path>` | Use a filesystem that supports executable permissions or select a PATH/explicit runtime; do not mark an unverified archive usable. |
-| `Refusing Elide archive entry ...` or `Unable to validate extracted Elide runtime` | Treat the archive as unsafe or malformed and retry from the official release; do not reuse the partial cache. |
-| `Unable to read Elide archive <path>` | The download is truncated or is not the expected archive format, which usually means a proxy or mirror returned something else. Retry from the official release. |
-| `Elide PATH runtime ... reports version ..., but ... or newer is required` | The installed Elide predates the configured `runtime.version`. Upgrade it, lower `runtime.version`, set `runtime.executable` to bypass the check, or choose `MANAGED`. `AUTO` skips the candidate instead of failing. |
-| `Elide command failed: executable ..., working directory ..., exit code ...` | Check the selected executable, project directory, manifest, and bounded standard error/output; fix the Elide command or project inputs and rerun. |
+| `Unsupported Elide platform: ...` | Use a supported host and architecture. |
+| `Elide PATH runtime was requested but no executable was found` | Install a compatible executable on `PATH`, set `runtime.executable`, or select `MANAGED` in a connected build. |
+| `Elide PATH runtime ... reports version ..., but ... or newer is required` | Upgrade the local runtime or choose a supported version in `MANAGED` mode. |
+| `Unable to download <URI>: HTTP <status>` | Check the release tag, matching platform asset and GitHub connectivity. |
+| `Expected one SHA-256 checksum` | Check that the release checksum contains one 64-character hexadecimal digest. |
+| `SHA-256 mismatch for Elide archive <URI>` | Verify the release and checksum source. Report a changed or corrupt asset. |
+| `Elide archive does not contain <filename>` | Check that the archive contains `bin/elide` or `bin/elide.exe`. |
+| `Unable to set executable permissions for <path>` | Use a filesystem supporting executable permissions or select a usable local executable. |
+| `Refusing Elide archive entry ...`, `Refusing symbolic link ...` or `Unable to validate extracted Elide runtime` | Check the source archive and release layout before retrying. |
+| `Unable to read Elide archive <path>` | Check for a truncated download or a proxy returning a response in the wrong format. |
+| `Timed out waiting for Elide runtime lock` | Check whether another build is preparing the same version and platform. The task waits up to 30 minutes. |
+| `Elide command failed: executable ..., working directory ..., exit code ...` | Check the installer executable, selected manifest directory and captured diagnostics. |
 
-The plugin captures only bounded diagnostics and redacts inherited environment values that look like credentials. A
-value is redacted when either its name or its own shape says so:
-
-- the name contains a word that never occurs innocently (`PASSWORD`, `SECRET`, `TOKEN`, `SIGNING` and similar),
-  matched anywhere within it so that names which glue words together, such as
-  `ORG_GRADLE_PROJECT_signingPassword`, are caught;
-- or a whole name *segment* matches a word that can occur innocently (`KEY`, `AUTH`, `SESSION`, `PAT`, `DSN` and
-  similar), with the name split on `_`, `-` and `.`. Requiring a whole segment for these is what keeps `KEYBOARD` and
-  `MONKEY` out of it, and a short list of known-benign names (`SSH_AUTH_SOCK`, `XDG_SESSION_TYPE`, `SESSION_MANAGER`
-  and friends) is excluded outright;
-- or the value carries a recognizable credential regardless of its name — a known token prefix such as `ghp_`,
-  `github_pat_`, `xoxb-` or a PEM header, or a URL with inline credentials such as
-  `postgres://user:password@host/db`. This covers conventions like `GH_PAT` and `DATABASE_URL` that say nothing in
-  their name.
-
-A value shorter than three UTF-8 bytes is never substituted, whatever its name: it cannot carry a recoverable secret,
-and replacing that fragment everywhere it occurs would corrupt far more output than it could protect — redacting `1`
-blanks every digit in a compiler error. A value that merely states a mode, such as `off` or `true`, is also left alone,
-but only under a name that does not declare a credential outright: `AUTH_MODE=off` stays readable, while
-`MY_PASSWORD=none` and `SIGNING_ENABLED=true` are redacted, because the name settles what the variable holds. Nothing
-else is excluded by shape or length, so a short or purely numeric value under a name that says `KEY` is still redacted.
-Ordinary variables such as `PWD`, `USER`, `HOME` and `LANG` are left alone, so paths, identifiers and line numbers in a
-failing command's output stay readable. The plugin does not print the full environment when an Elide subprocess fails.
+Installer failures include bounded diagnostics. The plugin redacts inherited environment values
+identified by sensitive names or recognizable credential patterns. A variable named `MY_PASSWORD`
+or `API_KEY` qualifies. Ordinary paths in `HOME` and `PWD` remain readable. Values shorter than
+three UTF-8 bytes are ignored, and mode values such as `off` under ambiguous names like `AUTH_MODE`
+stay visible. If the redaction limits are exceeded, the plugin withholds captured output.
+Treat exported reports and command output files as project data. They can contain raw tool output.
