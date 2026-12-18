@@ -28,7 +28,12 @@ catalog {
   versionCatalog {
     version("elide", latestElide)
     version("elidePlugin", projectVersion)
+    version("elideDoclet", libs.versions.elideDoclet.get())
+    plugin("elideDoclet", "dev.elide.doclet").versionRef("elideDoclet")
+    library("elideDoclet", "dev.elide", "elide-doclet").versionRef("elideDoclet")
     plugin("elide", mainPluginId).versionRef("elidePlugin")
+    plugin("elidePkgSt", "dev.elide.pkgst").versionRef("elidePlugin")
+    plugin("elideReporting", "dev.elide.reporting").versionRef("elidePlugin")
     plugin("elideSettings", settingsPluginId).versionRef("elidePlugin")
     allLibs.forEach {
       library(it, "dev.elide", "elide-$it").versionRef("elide")
@@ -39,7 +44,7 @@ catalog {
 publishing {
   repositories {
     maven {
-      url = uri(rootProject.layout.buildDirectory.dir("elide-maven"))
+      url = uri(layout.settingsDirectory.dir("build/elide-maven"))
     }
   }
 }

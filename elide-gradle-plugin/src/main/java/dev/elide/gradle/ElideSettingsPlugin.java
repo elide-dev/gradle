@@ -14,6 +14,10 @@ public final class ElideSettingsPlugin implements Plugin<Settings> {
     public void apply(Settings settings) {
         ElideSettingsExtension extension = settings.getExtensions()
                 .create(ELIDE_EXTENSION_NAME, ElideSettingsExtension.class);
+        extension.bindPkgSt(() -> {
+            settings.getPluginManager().apply(PkgStPlugin.class);
+            return settings.getExtensions().getByType(PkgStSettings.class);
+        });
 
         settings.getGradle().getSharedServices().registerIfAbsent(
                 ElideBuildConfiguration.SERVICE_NAME,

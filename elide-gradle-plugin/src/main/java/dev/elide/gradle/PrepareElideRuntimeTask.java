@@ -36,10 +36,10 @@ import java.util.UUID;
 
 /** Prepares one checksum-verified Elide distribution in Gradle User Home. */
 @DisableCachingByDefault(because = "The runtime cache is shared between independent builds.")
-public abstract class PrepareElideRuntimeTask extends DefaultTask {
+public abstract class PrepareElideRuntimeTask extends DefaultTask implements ElideOfflineMode {
     @Inject
     public PrepareElideRuntimeTask() {
-        onlyIf("the selected Elide runtime is managed",
+        onlyIf(
                 ignored -> getRuntimeSource().get() == ElideRuntimeSource.MANAGED);
         getOutputs().upToDateWhen(ignored -> cacheEntryIsComplete());
     }
@@ -64,9 +64,6 @@ public abstract class PrepareElideRuntimeTask extends DefaultTask {
 
     @Input
     public abstract Property<String> getReleaseBaseUri();
-
-    @Input
-    public abstract Property<Boolean> getOffline();
 
     @OutputDirectory
     public abstract DirectoryProperty getRuntimeDirectory();
@@ -101,7 +98,7 @@ public abstract class PrepareElideRuntimeTask extends DefaultTask {
                 return;
             }
         }
-        if (getOffline().get()) {
+        if (isOfflineMode()) {
             throw new GradleException("Elide runtime version " + getRuntimeVersion().get()
                     + " is not cached at " + runtimeDirectory);
         }

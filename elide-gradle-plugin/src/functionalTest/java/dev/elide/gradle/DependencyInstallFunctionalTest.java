@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -90,6 +92,103 @@ class DependencyInstallFunctionalTest {
     }
 
     @Test
+    void selectsNestedManifestAndTracksImportsAndBinaryLocks() throws IOException {
+        Fixture fixture = Fixture.create(temporaryDirectory.resolve("nested-project"), true, true);
+        Path root = fixture.projectDirectory();
+        Path nested = Files.createDirectories(root.resolve("nested"));
+        Files.writeString(nested.resolve("elide.pkl"), "fixture nested manifest");
+        Files.writeString(root.resolve("build.gradle"), """
+                elide { manifest.set(layout.projectDirectory.file('nested/elide.pkl')) }
+                tasks.named('elideInstall', dev.elide.gradle.ElideInstall) {
+                    frozen.set(true)
+                    direct.set(true)
+                    ecosystems.add('maven')
+                    classifiers.addAll('sources', 'docs', 'indexes')
+                }
+                """, StandardOpenOption.APPEND);
+        String[] tasks = {"elideInstall", "--configuration-cache", "--configuration-cache-problems=fail",
+                "--warning-mode=fail", "--max-workers=2"};
+        fixture.runner().withArguments(tasks).build();
+        assertEquals(List.of(List.of("install", "--frozen", "--direct", "--ecosystems=maven",
+                "--with=docs", "--with=indexes", "--with=sources")), PlatformFixture.readInvocations(fixture.invocationDirectory()));
+        assertTrue(Files.exists(nested.resolve(".dev/dependencies/m2/fixture-install.marker")));
+        assertFalse(Files.exists(root.resolve(".dev/dependencies/m2")));
+        Files.writeString(root.resolve("elide.pkl"), "conflicting root project");
+        var reused = fixture.runner().withArguments(tasks).build();
+        assertTrue(reused.getOutput().contains("Reusing configuration cache"), reused.getOutput());
+        assertTrue(reused.getOutput().contains(":elideInstall UP-TO-DATE"), reused.getOutput());
+        Files.writeString(nested.resolve("catalog.pkl"), "version = 1");
+        fixture.runner().withArguments(tasks).build();
+        Files.writeString(nested.resolve(".dev/elide.lock.v2.bin"), "changed");
+        fixture.runner().withArguments(tasks).build();
+        assertEquals(3, PlatformFixture.readInvocations(fixture.invocationDirectory()).size());
+    }
+
+    @Test
+    void rejectsUnsupportedManifestNamesEvenWhenDefaultExists() throws IOException {
+        Fixture fixture = Fixture.create(temporaryDirectory.resolve("unsupported-manifest"), true, false);
+        Files.writeString(fixture.projectDirectory().resolve("other.pkl"), "fixture");
+        Files.writeString(fixture.projectDirectory().resolve("build.gradle"), """
+                elide { manifest.set(layout.projectDirectory.file('other.pkl')) }
+                """, StandardOpenOption.APPEND);
+        var result = fixture.runner().withArguments("elideInstall").buildAndFail();
+        assertTrue(result.getOutput().contains("cannot select an arbitrary manifest filename"), result.getOutput());
+        assertTrue(PlatformFixture.readInvocations(fixture.invocationDirectory()).isEmpty());
+    }
+
+    @Test
+    void neverLaunchesFrozenInstallOfflineAndSeparatesRefresh() throws IOException {
+        Fixture fixture = Fixture.create(temporaryDirectory.resolve("installer-policy"), true, false);
+        var offline = fixture.runner().withArguments("elideInstall", "--frozen", "--offline").buildAndFail();
+        assertTrue(offline.getOutput().contains("cannot run with --offline"), offline.getOutput());
+        var conflict = fixture.runner().withArguments("elideInstall", "--frozen", "--fresh").buildAndFail();
+        assertTrue(conflict.getOutput().contains("separate non-frozen invocation"), conflict.getOutput());
+        for (int i = 0; i < 2; i++) {
+            fixture.runner().withArguments("elideInstall", "--fresh").build();
+        }
+        fixture.runner().withArguments("elideInstall", "--workspace").build();
+        assertEquals(List.of(List.of("install", "--fresh"), List.of("install", "--fresh"),
+                List.of("install", "--workspace")), PlatformFixture.readInvocations(fixture.invocationDirectory()));
+    }
+
+    @Test
+    void parallelProjectsCannotInstallIntoOneWorkspaceConcurrently() throws IOException {
+        Fixture fixture = Fixture.create(temporaryDirectory.resolve("shared-workspace"), true, false);
+        Path root = fixture.projectDirectory();
+        Files.writeString(root.resolve("settings.gradle"), """
+                plugins { id 'dev.elide.settings' }
+                include 'first', 'second'
+                """);
+        Files.writeString(root.resolve("build.gradle"), "");
+        for (String name : List.of("first", "second")) {
+            Path project = Files.createDirectories(root.resolve(name));
+            Files.writeString(project.resolve("build.gradle"), """
+                    plugins { id 'dev.elide' }
+                    elide {
+                        runtime.executable = layout.projectDirectory.file('../bin/%s')
+                        install = true
+                        maven = false
+                        manifest.set(layout.projectDirectory.file('../elide.pkl'))
+                    }
+                    tasks.named('elideInstall') {
+                        workspace.set(true)
+                        def guard = file('../installing')
+                        doFirst {
+                            assert guard.mkdir() : 'Two project installers ran concurrently'
+                            Thread.sleep(200)
+                        }
+                        doLast { assert guard.delete() }
+                    }
+                    """.formatted(PlatformFixture.executableNameFor("elide", System.getProperty("os.name"))));
+        }
+        fixture.runner().withArguments(":first:elideInstall", ":second:elideInstall", "--parallel",
+                "--max-workers=2", "--configuration-cache", "--configuration-cache-problems=fail",
+                "--warning-mode=fail").build();
+        assertEquals(2, PlatformFixture.readInvocations(fixture.invocationDirectory()).size());
+        assertTrue(Files.exists(root.resolve(".dev/dependencies/m2/fixture-install.marker")));
+    }
+
+    @Test
     void windowsFixtureUsesABatchExecutableAndRecordsArgumentsIndividually() {
         assertEquals("elide.cmd", PlatformFixture.executableNameFor("elide", "Windows 11"));
         String script = PlatformFixture.recordingScriptFor("Windows 11", temporaryDirectory);
@@ -127,6 +226,8 @@ class DependencyInstallFunctionalTest {
                 throws IOException {
             Path invocationDirectory = projectDirectory.resolve("elide-invocations");
             if (enableInstall) {
+                Files.createDirectories(projectDirectory);
+                Files.writeString(projectDirectory.resolve("elide.pkl"), "fixture manifest\n");
                 Files.createDirectories(projectDirectory.resolve(".dev"));
             }
             Path executable = PlatformFixture.writeRecordingExecutable(

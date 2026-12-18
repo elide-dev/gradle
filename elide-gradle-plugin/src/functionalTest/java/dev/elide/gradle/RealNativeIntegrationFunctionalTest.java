@@ -14,14 +14,7 @@ class RealNativeIntegrationFunctionalTest {
     private String gradleVersion;
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-        "7.6.4,false",
-        "7.6.4,true",
-        "8.14.5,false",
-        "8.14.5,true",
-        "9.7.1,false",
-        "9.7.1,true"
-    })
+    @org.junit.jupiter.params.provider.MethodSource("dev.elide.gradle.GradleConsumers#compilerModes")
     void remoteCacheRestoresRealClassesAndSourceChangesInvalidateBothCompilerModes(
             String version, boolean persistent) throws Exception {
         gradleVersion = version;

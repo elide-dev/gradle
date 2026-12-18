@@ -1,0 +1,45 @@
+package dev.elide.gradle;
+
+import org.gradle.testkit.runner.GradleRunner;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RealNativeIntegrationFunctionalTestElideTest {
+    @Test
+    void nativeElideStreamsMetadataAndProducesSuiteReports(@TempDir Path project) throws Exception {
+        Path executable = Path.of(System.getenv("ELIDE_INTEGRATION_EXECUTABLE"));
+        var version = new ProcessBuilder(executable.toString(), "--version").start();
+        String reported = new String(version.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(0, version.waitFor());
+        org.junit.jupiter.api.Assumptions.assumeTrue(!reported.strip().startsWith("1.6."),
+                "Live TAP metadata is tested on the 1.7 release candidate");
+        Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'tap-smoke'\n");
+        Files.writeString(project.resolve("build.gradle"), """
+                plugins { id 'java'; id 'dev.elide' }
+                elide { compiler = false; runtime { executable = layout.projectDirectory.file('%s') } }
+                check.dependsOn(elideTest)
+                """.formatted(executable.toAbsolutePath().toString().replace("\\", "/").replace("'", "\\'")));
+        Files.writeString(project.resolve("arith.test.js"), """
+                const { test } = require('node:test');
+                test('adds two numbers', () => { console.log('answer = 42'); });
+                test.skip('offline', () => {});
+                """);
+        var runner = GradleRunner.create().withPluginClasspath().withProjectDir(project.toFile())
+                .withArguments("check", "--warning-mode=fail", "--configuration-cache",
+                        "--configuration-cache-problems=fail", "--max-workers=2", "--stacktrace");
+        runner.build();
+        assertTrue(runner.build().getOutput().contains("Reusing configuration cache"));
+        Path reports = project.resolve("build/reports/elide/elideTest");
+        String xml = Files.readString(reports.resolve("TEST-elideTest.xml"));
+        assertTrue(xml.contains("answer = 42"), xml);
+        assertTrue(xml.contains("skipped=\"1\""), xml);
+        assertTrue(Files.readString(reports.resolve("results.tap")).contains("# elide-test:"));
+        assertTrue(Files.exists(reports.resolve("suites/js/TEST-arith.test.js.tap")));
+        assertTrue(Files.exists(reports.resolve("html/index.html")));
+    }
+}

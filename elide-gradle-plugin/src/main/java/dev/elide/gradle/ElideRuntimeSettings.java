@@ -23,18 +23,22 @@ public class ElideRuntimeSettings {
         catalogAlias = objects.property(String.class);
     }
 
+    /** Current runtime selection policy. Defaults to AUTO. */
     public ElideRuntimeMode getMode() {
         return mode.get();
     }
 
+    /** Sets the default selection policy for participating projects. */
     public void setMode(ElideRuntimeMode value) {
         mode.set(value);
     }
 
+    /** The configured literal or provider value, or null when unset. */
     public String getVersion() {
         return version.getOrNull();
     }
 
+    /** Pins a managed version and selects the minimum acceptable PATH version. */
     public void setVersion(String value) {
         requireDirectVersionAvailable();
         if (value == null || value.isBlank()) {
@@ -44,6 +48,7 @@ public class ElideRuntimeSettings {
         versionSource.set(ElideVersionSource.DIRECT);
     }
 
+    /** Uses a provider to select the runtime version. */
     public void version(Provider<String> value) {
         requireDirectVersionAvailable();
         version.set(value.map(candidate -> {
@@ -55,6 +60,7 @@ public class ElideRuntimeSettings {
         versionSource.set(ElideVersionSource.DIRECT);
     }
 
+    /** Uses a named catalog version alias. Cannot be combined with a direct version. */
     public void versionFrom(String selectedCatalog, String selectedAlias) {
         if (selectedCatalog == null || selectedCatalog.isBlank()) {
             throw new IllegalArgumentException("Elide version catalog name must not be blank");

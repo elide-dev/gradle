@@ -9,6 +9,7 @@ import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.TaskProvider;
 
+import java.io.File;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -36,7 +37,22 @@ final class ElideDependencies {
                         sourceSet -> {
                             var report = registerReport(project, sourceSet);
                             aggregate.configure(task -> task.dependsOn(report));
+                            if (SourceSet.MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
+                                registerComparison(project, report);
+                            }
                         });
+    }
+
+    private static void registerComparison(Project project, TaskProvider<ElideDependencyReportTask> inventory) {
+        var lock = project.getTasks().named("elideProjectLock", ElideTool.class);
+        var destination = project.getLayout().getBuildDirectory().file("reports/elide/project/dependencies.json");
+        project.getTasks().register("elideCompareDependencies", ElideCompareDependencies.class, task -> {
+            task.setGroup("Elide");
+            task.setDescription("Compares Gradle's main runtime dependencies with Elide's recorded Maven graph.");
+            task.getGradleInventory().convention(inventory.flatMap(ElideDependencyReportTask::getReportFile));
+            task.getElideLock().convention(lock.flatMap(ElideTool::getOutputFile));
+            task.getReportFile().convention(destination);
+        });
     }
 
     private static TaskProvider<ElideDependencyReportTask> registerReport(
