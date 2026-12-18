@@ -47,27 +47,29 @@ public class ElideGradlePlugin implements Plugin<Project> {
         // A shared manifest can be selected by more than one project. Only one installer may mutate it at a time.
         installTask.configure(task -> task.usesService(buildConfiguration));
 
+        // Read the project DSL once after the build script. Repositories and scan metadata need
+        // concrete policy values, and other plugins can realize compileJava before the DSL runs.
+        var compiler = enableJavaCompiler(project, extension);
         project.afterEvaluate(ignored -> {
             if (extension.getDependencyMode().get() == ElideDependencyMode.GRADLE
                     && (extension.doEnableInstall.get() || mavenInstallerEnabled.get())) {
                 throw new org.gradle.api.GradleException("dependencyMode GRADLE requires install = false; declare JVM dependencies in Gradle and use its locking and verification.");
             }
             if (extension.getBuildScan().get()) {
-                ElideBuildScan.attach(project, extension, enableJavaCompiler(project, extension));
+                ElideBuildScan.attach(project, extension, compiler);
             }
             if (mavenInstallerEnabled.get()) {
                 installMavenDepsSupport(project, extension);
             }
+            if (compiler.get()) {
+                project.getPluginManager().withPlugin(JAVA_PLUGIN_ID, java ->
+                        project.getTasks().withType(JavaCompile.class).configureEach(task -> {
+                            configureJavaCompileToUseElide(task, resolution, extension);
+                            addManagedPreparationDependency(task, resolution);
+                            task.dependsOn(installTask);
+                        }));
+            }
         });
-        project.getPluginManager().withPlugin(JAVA_PLUGIN_ID, ignored ->
-                project.getTasks().withType(JavaCompile.class).configureEach(task -> {
-                    if (!enableJavaCompiler(project, extension).get()) {
-                        return;
-                    }
-                    configureJavaCompileToUseElide(task, resolution, extension);
-                    addManagedPreparationDependency(task, resolution);
-                    task.dependsOn(installTask);
-                }));
     }
 
     private void configureJavaCompileToUseElide(JavaCompile task, ElideRuntimeResolution resolution, ElideExtension extension) {
@@ -197,7 +199,7 @@ public class ElideGradlePlugin implements Plugin<Project> {
                 .orElse(extensionEnabled);
     }
 
-    private Provider<Boolean> enableJavaCompiler(Project project, ElideExtension extension) {
+    static Provider<Boolean> enableJavaCompiler(Project project, ElideExtension extension) {
         return project.getProviders().gradleProperty("elide.builder.javac.enable")
                 .map(Boolean::parseBoolean)
                 .orElse(extension.doEnableJavaCompiler);

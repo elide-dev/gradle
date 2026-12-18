@@ -192,3 +192,16 @@ or `API_KEY` qualifies. Ordinary paths in `HOME` and `PWD` remain readable. Valu
 three UTF-8 bytes are ignored, and mode values such as `off` under ambiguous names like `AUTH_MODE`
 stay visible. If the redaction limits are exceeded, the plugin withholds captured output.
 Treat exported reports and command output files as project data. They can contain raw tool output.
+
+## Inspect effective policy
+
+Run `./gradlew elideDoctor --offline` to see the resolved runtime source, compiler policy,
+dependency owner, offline flag and default report directory before Elide prints its runtime info.
+The directory follows Gradle's build directory. Individual tasks may override their report paths.
+The diagnostic does not schedule report producers. An offline run needs an available runtime.
+
+Set compiler and repository policy in the project DSL. A single end-of-evaluation callback reads
+the final settings, attaches optional scan metadata, registers the legacy repository only when
+requested and configures Java compile tasks lazily. This also covers tasks another plugin already
+realized. The compiler launcher sets the fork executable at execution time so Gradle can fingerprint
+the declared compiler inputs and retain Java compilation caching.

@@ -57,7 +57,16 @@ final class ElideTools {
         for (String op : List.of("serve", "dev")) {
             tool(project, "elide" + Character.toUpperCase(op.charAt(0)) + op.substring(1), op);
         }
-        tool(project, "elideDoctor", "info");
+        tasks.register("elideDoctor", ElideDoctor.class, task -> {
+            task.setDescription("Explains runtime, compiler and dependency policies and shows runtime information.");
+            task.getCommand().convention(List.of("info"));
+            task.getRuntimeSource().set(runtime.source());
+            task.getCompilerPolicy().set(ElideGradlePlugin.enableJavaCompiler(project, extension)
+                    .zip(extension.getPersistentCompiler(), (enabled, worker) ->
+                            !enabled ? "gradle" : worker ? "worker" : "one-shot"));
+            task.getDependencyPolicy().set(extension.getDependencyMode());
+            task.getReportsRoot().set(build.dir("reports/elide"));
+        });
         tool(project, "elideFix", "check", "--fix", "src");
         tool(project, "elideFixUnsafe", "check", "--fix", "--fix-unsafe", "src");
 
