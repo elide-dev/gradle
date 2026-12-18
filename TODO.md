@@ -28,9 +28,12 @@ including wider testing of features that already work. Keep private tracking lin
   separately from this checkout.
 - [x] **D6 · Compile guide examples.** Run [the Kotlin and Groovy snippet verifier](scripts/verify-snippets.py)
   in six disposable offline projects with configuration cache reuse.
-- [ ] **D7 · Check deployed docs.** Verify external links and the deployed
-  [elide.help guide](https://elide.help/docs/build-tools-gradle.md), translations, search results, default
-  version, plugin resolution and offline example before closing H1.
+- [x] **D7 · Audit the deployed guide.** The [live check](scripts/check-live-guide.py) reached the linked
+  pages, sitemap, LLM index and seven locales. English search returned the plugin first. The published
+  consumer passed online and twice offline using Elide Maven.
+- [ ] **D7a · Recheck after deployment.** All seven locales still lack the verified
+  Elide Maven installation and use a different example runtime. Central returned 404 for both 1.2.0 markers.
+  Keep H1 open upstream until the installation instructions are corrected.
 - [x] **G1 · Establish a local warning-free baseline.** Strict plugin validation, compiler and Javadoc checks,
   Gradle warning mode fail and configuration cache checks. Record CI platform results separately in M1.
 - [x] **B0 · Fix manifest selection.** Test a nested `elide.pkl` with a conflicting root manifest and reject
@@ -39,9 +42,9 @@ including wider testing of features that already work. Keep private tracking lin
   missing runtime assets, uv, builds and invalidated installation on the consumer floor.
 - [x] **G1b · Fix cross-project layout reads.** Build the web example with the plugin included,
   Isolated Projects enabled, ZIP packaging, offline reuse and strict configuration cache checks.
-- [ ] **G2 · Complete the Gradle wiring audit.** The installer now tracks imported files and specific locks.
-  Revisit the remaining `afterEvaluate` hooks for legacy project repositories, scan metadata and execution-time
-  compiler fork options. Preserve compiler cache keys, worker reuse and configuration-only behavior.
+- [x] **G2 · Audit Gradle wiring.** A single late policy read preserves early JavaCompile realization,
+  legacy repository opt-in and scan metadata. Keep the launcher override in the execution action for
+  compiler caching. Test isolation, parallel configuration, worker reuse and configuration cache replay.
 
 ## P1 · Repository policy and verification
 
@@ -63,7 +66,9 @@ including wider testing of features that already work. Keep private tracking lin
   native Gradle test events, binary results and HTML on 8.13+. Cover malformed output and process failures.
 - [x] **T3 · Exercise a real mixed JVM and JS suite.** Run alongside Gradle’s own JUnit suite. Preserve
   nested names, distinguish duplicate labels in XML and test both failure and successful replay.
-- [ ] **T3a · Test cancellation and fail-fast behavior for more test engines and platforms.**
+- [x] **T3a · Test cancellation and fail-fast.** Exercise native JS and JUnit failure limits, process
+  termination and successful replay. RC1 needs bare `--bail` for JUnit. Test run, serve, dev and suite
+  timeouts with Unix fixtures. Native checks run in the platform workflow. Track platform results in M1.
 
 ## P2 · Build, install, document and aggregate
 
@@ -85,6 +90,8 @@ including wider testing of features that already work. Keep private tracking lin
   and test outputs and exercise failure handling with `--continue`.
 - [x] **T4a · Enforce coverage completeness.** Check source digests, incomplete measurements, missing
   TAP engines and empty counters. Add branch thresholds and retain raw JSON, LCOV and HTML on failure.
+- [ ] **T3b · Recheck RC1 CLI regressions.** Filed runtime bugs for JUnit numeric bail, coverage
+  flag ordering and incomplete JVM coverage. Compare both flag spellings and verify cancellation on RC2.
 - [ ] **T4b · Qualify native coverage on RC2.** RC1 can return incomplete mixed JVM and JS coverage even with
   rows for both engines. Verify complete native data and compare the embedded reports in E2.
 - [x] **H2 · File the feature documentation follow-up.** Filed in `elide-dev/runtime` with `documentation`.
@@ -95,12 +102,13 @@ including wider testing of features that already work. Keep private tracking lin
 
 - [x] **X1 · [Dependency insights](docs/dependency-insights.md).** Compare Maven graphs and export a CycloneDX
   SBOM and project model without editing locks.
-- [ ] **X2 · More artifacts.** Direct bundling and resource wiring are available. Evaluate JVM packaging and
-  code-index artifacts alongside JS1.
-- [ ] **X3 · Developer workflows.** `elideDoctor`, run, serve and dev tasks are available. Add policy and report
-  locations to diagnostics and test cancellation for long-running commands.
-- [ ] **X4 · [Performance](benchmarks/README.md).** Local smoke scenarios passed. Collect repeated samples,
-  parallel scaling and remote cache results before publishing comparisons.
+- [x] **X2 · Package JVM libraries.** Generate a private manifest and verify class files and optional
+  embedded Rote facts before exposing the [archive provider](docs/builds.md#package-a-jvm-library-with-a-code-index).
+- [x] **X3 · Developer workflows.** Report effective runtime, compiler, dependencies, offline mode
+  and the report root in `elideDoctor`. Verify cancellation with a live program and a recovered build.
+- [x] **X4 · [Measure local scaling and loopback restores](benchmarks/README.md#local-qualification-sample).**
+  Collect repeated one- and four-worker samples and verify trace delivery. M2 and CL3a track the wider
+  matrix and hosted cache measurements.
 
 ## Acceptance criteria for each implementation PR
 
@@ -192,10 +200,9 @@ small public API adapters. Record failures against real binaries. Do not claim s
 - [x] **DSL2 · [Named targets](docs/builds.md#register-multiple-targets).** Register typed providers
   for project targets, JS bundles, sites, suites, Python and uv. Reject ambiguous names. Provide
   `elideTargets --json` for discovery without executing lazy actions or exposing paths and flags.
-- [ ] **DSL3 · Pkl interoperability.** Evaluate generated JVM bindings against the versioned Elide Pkl schema and
-  a Kotlin builder for selected fields. Compare them with a small renderer for supported artifacts. Round-trip
-  escaped strings, paths, imports, nullable fields and defaults. Keep Pkl evaluation out of Gradle configuration.
-  Benchmark classpath cost before adding a Pkl dependency. Do not overwrite the user's project manifest.
+- [x] **DSL3 · Evaluate Pkl interoperability.** The Java generator rejected schema union types.
+  [Compare resolved classpaths](docs/builds.md#why-the-plugin-renders-selected-pkl-fields) and exercise the
+  generated DSL with native imports, escaped metadata, optional fields, defaults and private workspaces.
 - [ ] **PY1 · Python packaging.** Qualify wheel and sdist production when the runtime supports packaging.
   Include Python version, ABI and platform in artifact identity. Environment tests are covered by P1b.
 - [x] **JS1 · JS and TypeScript bundles.** Verify ESM, CJS, IIFE, libraries, declarations and maps. Cover
@@ -245,5 +252,5 @@ Production enrollment, tenant permissions and deployment behavior still need sep
   sampling and incoming trace context. Export stays off by default and on Gradle versions below 7.6.
 - [x] **OT2 · Verify local export and privacy.** Exercise a loopback collector, bounded retention, fresh traces
   on configuration cache hits, offline behavior, redaction, timeouts, end-of-build flush and collector failure.
-- [ ] **OT3 · Extend trace detail.** Measure overhead. Evaluate child process spans, individual cache operations,
-  publishing requests and an approved trace link in an existing scan without double-counting task durations.
+- [x] **OT3 · Extend trace detail.** Opt into bounded command, Cloud cache and Maven request spans.
+  Link a sampled upstream trace to existing scans only with an explicit HTTPS viewer. Measure loopback export.

@@ -10,6 +10,12 @@ release is cut.
 
 ### Added
 
+- Package standalone JVM libraries and embedded Rote indexes with the generated `jvmJar` DSL.
+- Show effective policies and report paths in `elideDoctor`. Respect compiler opt-outs when tasks are
+  realized early and use bare `--bail` to stop JUnit on the first failure under RC1.
+- Opt into OTLP operation spans for commands, Cloud cache requests and Maven publication, and add
+  a trusted upstream trace link to an existing build scan.
+
 - Add optional Elide Cloud remote caching with Keris or short-lived leases, verified artifact transfers,
   resumable uploads, hosted Maven nomination and promotion, and a Cloud destination for OTLP traces.
 - Select embedded Elide reports per suite, analysis or build and assemble an offline index from task providers.

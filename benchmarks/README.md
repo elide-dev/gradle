@@ -183,3 +183,23 @@ done
 Compare the ABI edit to exercise downstream parallelism. The body edit should compile only the
 API module. The persistent compiler setting controls the Elide worker independently of Gradle's
 worker limit. Use more samples for publication and keep machine load stable.
+
+### Local qualification sample
+
+On macOS arm64 with Zulu 17.0.7, Gradle 9.9.3 and Elide 1.7.0-rc.1, the 10-module
+fixture verified every class and compiler outcome with one warmup and three measured
+rounds per worker limit. These are wall-clock medians in milliseconds on a developer
+machine with other activity. They demonstrate that the scenarios execute correctly.
+The sample is too small to publish a speedup or choose compiler defaults.
+
+| Compiler | ABI edit, 1 worker | ABI edit, 4 workers | Local restore, 1 worker | Local restore, 4 workers |
+| --- | ---: | ---: | ---: | ---: |
+| javac | 404 | 361 | 353 | 324 |
+| Elide one-shot | 1167 | 645 | 347 | 336 |
+| Elide persistent | 1217 | 639 | 363 | 306 |
+
+A separate one-class loopback run used `python3 scripts/verify-cloud.py --fixture-cli --benchmark 5`.
+After one warmup per mode, the medians were 324 ms with caching disabled, 309 ms for local
+restore, 403 ms for loopback restore and 446 ms with loopback trace export enabled. The traced
+case includes launching the Python CLI fixture and sending one additional HTTP request.
+The difference does not isolate span collection cost. Hosted cache measurements remain separate.

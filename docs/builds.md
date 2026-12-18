@@ -234,3 +234,17 @@ The task checks for classes and the requested index before replacing the archive
 unchanged builds. Build cache storage stays disabled until relocation of compiler metadata is proven.
 For external dependencies, resources, custom source sets or packaging rules, use a full Elide project
 or Gradle's Java plugin.
+
+### Why the plugin renders selected Pkl fields
+
+The 1.7.0 RC1 schema at runtime revision `6468be89` defines the project in
+`protocol/manifest/project.pkl`. An isolated evaluation with `org.pkl-lang:pkl-codegen-java:0.31.0`
+stopped on unsupported union types. The generator resolved 25,728,074 bytes of JARs.
+Resolving `org.pkl-lang:pkl-config-java:0.31.0` separately required 19,393,613 bytes including
+transitive dependencies. These sizes measure resolved archives, not Gradle startup time.
+
+The generated Kotlin and Groovy blocks configure task properties directly. Only the runtime
+evaluates Pkl. Each renderer owns the module imports and field names. The JVM task omits
+absent optional fields, quotes metadata and escapes backslashes before Elide can interpret
+interpolation. The site renderer accepts existing relative asset paths. The native tests
+exercise the installed schema, including the resulting archive and generated site.
