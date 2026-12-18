@@ -33,6 +33,9 @@ catalog {
     library("elideDoclet", "dev.elide", "elide-doclet").versionRef("elideDoclet")
     plugin("elide", mainPluginId).versionRef("elidePlugin")
     plugin("elidePkgSt", "dev.elide.pkgst").versionRef("elidePlugin")
+    plugin("elideCloudCache", "dev.elide.cloud.cache").versionRef("elidePlugin")
+    plugin("elideCloud", "dev.elide.cloud").versionRef("elidePlugin")
+    plugin("elideTracing", "dev.elide.tracing").versionRef("elidePlugin")
     plugin("elideReporting", "dev.elide.reporting").versionRef("elidePlugin")
     plugin("elideSettings", settingsPluginId).versionRef("elidePlugin")
     allLibs.forEach {

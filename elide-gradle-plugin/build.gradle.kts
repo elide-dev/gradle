@@ -141,6 +141,33 @@ gradlePlugin {
         declareConfigurationCacheSupport()
     }
 
+    plugins.create("elideCloudCache") {
+        id = "dev.elide.cloud.cache"
+        displayName = "Elide Cloud Cache"
+        implementationClass = "dev.elide.gradle.ElideCloudCachePlugin"
+        description = "Use the private Elide Cloud build cache"
+        tags.set(listOf("elide", "cloud", "cache"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideCloud") {
+        id = "dev.elide.cloud"
+        displayName = "Elide Cloud Publishing"
+        implementationClass = "dev.elide.gradle.ElideCloudPlugin"
+        description = "Publish selected artifacts and Maven releases through Elide Cloud"
+        tags.set(listOf("elide", "cloud", "publishing"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideTracing") {
+        id = "dev.elide.tracing"
+        displayName = "Elide Build Tracing"
+        implementationClass = "dev.elide.gradle.ElideTracingPlugin"
+        description = "Export build and task spans to an explicitly configured OTLP collector"
+        tags.set(listOf("elide", "tracing", "opentelemetry", "otlp"))
+        declareConfigurationCacheSupport()
+    }
+
     plugins.create("elideReporting") {
         id = "dev.elide.reporting"
         displayName = "Elide Report Aggregation"
@@ -238,6 +265,7 @@ tasks.register<Test>("consumerMatrixTest") {
         includeTestsMatching("*NamedTargetFunctionalTest.listsTargetsWithoutRealizingThem*")
         includeTestsMatching("*ElideProjectFunctionalTest.addressesDynamicAndExplicitProjectTargets*")
         includeTestsMatching("*ElideEmbeddedReportFunctionalTest.providerSelectsOneProducerAndCachesOnlyOptedInPortableReports*")
+        includeTestsMatching("*ElideCloudFunctionalTest.restoresChecksummedCacheAndRespectsOfflineAndReadOnly*")
     }
 }
 
