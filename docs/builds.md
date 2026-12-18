@@ -205,3 +205,32 @@ Run `./gradlew elideSitePreview --port=8081`. The default port is 8080. For a na
 rendered files under the configured prefix, such as `http://127.0.0.1:8081/docs/`. Only the loopback
 interface is used. Stop with Ctrl+C. Restart after editing sources to publish the new local snapshot.
 The preview task is independent of `assemble`, `check` and the ZIP task.
+
+## Package a JVM library with a code index
+
+Use `elideJvmJar` for a standalone library, or register named libraries. The task stages
+`java/**/*.java` and `kotlin/**/*.kt` under a private source root, renders a small Pkl manifest at
+execution time and invokes `elide build --offline --no-cache`. It leaves the checkout's manifest
+alone. For Kotlin, make the runtime's standard library dependencies available offline first.
+
+```kotlin
+val coreLibrary = elide.jvmJar("core") {
+    sources.set(layout.projectDirectory.dir("src/main"))
+    groupId.set("org.example")
+    projectVersion.set("1.0.0")
+    summary.set("Shared JVM library")
+    roteFacts.set(true)
+}
+tasks.register<Copy>("stageCoreLibrary") {
+    from(coreLibrary.flatMap { it.archiveFile })
+    into(layout.buildDirectory.dir("stage/core"))
+}
+```
+
+Run `./gradlew stageCoreLibrary`. The provider schedules `elideJvmJarCore`. Its archive defaults
+to `build/elide/jvm/elideJvmJarCore/core.jar`. Set `artifactId` to change the base name.
+Rote facts require a Maven group and appear in `META-INF/indexes/org.example/core/rote-facts.bin`.
+The task checks for classes and the requested index before replacing the archive. Gradle can skip
+unchanged builds. Build cache storage stays disabled until relocation of compiler metadata is proven.
+For external dependencies, resources, custom source sets or packaging rules, use a full Elide project
+or Gradle's Java plugin.

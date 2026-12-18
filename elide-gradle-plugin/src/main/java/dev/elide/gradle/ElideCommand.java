@@ -29,6 +29,10 @@ public abstract class ElideCommand extends DefaultTask {
     boolean offlineTools() { return false; }
 
     final int invoke(List<String> arguments, Path document, boolean findingsAllowed) throws IOException {
+        return invokeIn(getWorkingDirectory().get().getAsFile().toPath(), arguments, document, findingsAllowed);
+    }
+
+    final int invokeIn(Path working, List<String> arguments, Path document, boolean findingsAllowed) throws IOException {
         var policy = ElideExecTask.RedactionPolicy.create();
         var error = new ElideExecTask.BoundedOutputStream(policy);
         if (document != null) Files.createDirectories(document.getParent());
@@ -36,7 +40,7 @@ public abstract class ElideCommand extends DefaultTask {
                 ? new ElideExecTask.BoundedOutputStream(policy) : Files.newOutputStream(document)) {
             var result = getExecOperations().exec(spec -> {
                 spec.executable(getElideExecutable().get().getAsFile());
-                spec.workingDir(getWorkingDirectory());
+                spec.workingDir(working.toFile());
                 spec.args(arguments);
                 if (offlineTools()) spec.environment("UV_OFFLINE", "1");
                 spec.environment("RUFF_CACHE_DIR", new java.io.File(getTemporaryDir(), "ruff").getAbsolutePath());

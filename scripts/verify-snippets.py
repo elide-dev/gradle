@@ -69,7 +69,7 @@ verify("guides", settings, {
                       + snippets("embedded-reports", "groovy")),
     "nativeReports": java + "".join(snippets("embedded-reports")),
     "interop": java + "".join(snippets("projects")),
-}, ("app:elideCheckMainJvm", "web:elideBundleFrontend", "groovy:elideSite", "lib:integrationTests",
+}, ("app:elideCheckMainJvm", "web:stageCoreLibrary", "web:elideJvmJarCore", "web:elideBundleFrontend", "groovy:elideSite", "lib:integrationTests",
     "reports:elideAggregateReports", "installer:elideInstall", "python:elideUvSync", "interop:elideBuildTools.greet",
     "groovy:stageGreeting", "interop:stageElidePom", "nativeReports:elideReportIndex", "groovy:elideReportIndex"))
 

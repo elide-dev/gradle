@@ -27,6 +27,7 @@ final class ElideTargets {
 
     void registerDefaults() {
         describe("elideTest", "suite");
+        jvmJar("", task -> {});
         bundle("", task -> {});
         site("", task -> {});
         python("", task -> {});
@@ -66,6 +67,19 @@ final class ElideTargets {
 
     TaskProvider<ElideTest> test(String name, Action<? super ElideTest> action) {
         return register("elideTest", name, "suite", ElideTest.class, task -> {}, action);
+    }
+
+    TaskProvider<ElideJvmJar> jvmJar(String name, Action<? super ElideJvmJar> action) {
+        return register("elideJvmJar", name, "jvm-library", ElideJvmJar.class, task -> {
+            task.setGroup("build");
+            task.setDescription("Packages standalone Java and Kotlin sources with Elide.");
+            task.getSources().convention(layout.getProjectDirectory().dir("src/main"));
+            task.getArtifactId().convention(name.isEmpty() ? "library" : name);
+            task.getRoteFacts().convention(false);
+            String taskName = task.getName();
+            task.getArchiveFile().convention(layout.getBuildDirectory().file(
+                    task.getArtifactId().map(id -> "elide/jvm/" + taskName + "/" + id + ".jar")));
+        }, action);
     }
 
     TaskProvider<ElideBundle> bundle(String name, Action<? super ElideBundle> action) {

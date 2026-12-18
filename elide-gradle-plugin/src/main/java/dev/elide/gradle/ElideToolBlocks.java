@@ -37,6 +37,16 @@ public abstract class ElideToolBlocks {
         tasks.named("elideInstall", ElideInstall.class).configure(action);
     }
 
+    /** Build a standalone JVM library with optional Rote facts through {@code elideJvmJar}. */
+    public void jvmJar(Action<? super ElideJvmJar> action) {
+        tasks.named("elideJvmJar", ElideJvmJar.class).configure(action);
+    }
+
+    /** Register a named target such as {@code elideJvmJarDocs} and return its lazy task provider. */
+    public TaskProvider<ElideJvmJar> jvmJar(String name, Action<? super ElideJvmJar> action) {
+        return targets.jvmJar(ElideTargets.checkedName(name), action);
+    }
+
     /** Bundle a JS or TS entry point without a project manifest through {@code elideBundle}. */
     public void bundle(Action<? super ElideBundle> action) {
         tasks.named("elideBundle", ElideBundle.class).configure(action);

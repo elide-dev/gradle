@@ -78,4 +78,35 @@ class RealNativeIntegrationFunctionalTestBuildOptions {
         runner("--target=android-manifest-app", "--release").build();
         assertTrue(Files.readString(project.resolve(".dev/android/app/AndroidManifest.xml")).contains("dev.elide.sample"));
     }
+    @Test void packagesGradleOwnedLibraryWithoutTouchingUserManifest() throws Exception {
+        Files.writeString(project.resolve("elide.pkl"), "preserve this manifest");
+        Path source = Files.createDirectories(project.resolve("src/main/java")).resolve("Demo.java");
+        Files.writeString(source, "public class Demo {}");
+        Files.writeString(project.resolve("build.gradle"), """
+                elide {
+                    jvmJar('core') {
+                        groupId.set('org.example')
+                        projectVersion.set('1.2.3')
+                        summary.set('quote " newline\\\\n \\\\(throw("never")) ☃')
+                        roteFacts.set(true)
+                    }
+                }
+                """, java.nio.file.StandardOpenOption.APPEND);
+        var run = GradleRunner.create().withPluginClasspath().withProjectDir(project.toFile()).withArguments(
+                "elideJvmJarCore", "--configuration-cache", "--configuration-cache-problems=fail",
+                "--warning-mode=fail", "--offline", "--stacktrace");
+        run.build();
+        assertTrue(run.build().getOutput().contains("Reusing configuration cache"));
+        Path archive = project.resolve("build/elide/jvm/elideJvmJarCore/core.jar");
+        try (var jar = new java.util.jar.JarFile(archive.toFile())) {
+            assertNotNull(jar.getEntry("Demo.class"));
+            assertTrue(jar.getEntry("META-INF/indexes/org.example/core/rote-facts.bin").getSize() > 0);
+        }
+        byte[] before = Files.readAllBytes(archive);
+        Files.writeString(source, "invalid java");
+        run.buildAndFail();
+        assertArrayEquals(before, Files.readAllBytes(archive));
+        assertEquals("preserve this manifest", Files.readString(project.resolve("elide.pkl")));
+        assertFalse(Files.exists(project.resolve(".dev")));
+    }
 }
