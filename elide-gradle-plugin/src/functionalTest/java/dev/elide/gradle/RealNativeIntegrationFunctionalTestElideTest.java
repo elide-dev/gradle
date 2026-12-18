@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,5 +42,16 @@ class RealNativeIntegrationFunctionalTestElideTest {
         assertTrue(Files.readString(reports.resolve("results.tap")).contains("# elide-test:"));
         assertTrue(Files.exists(reports.resolve("suites/js/TEST-arith.test.js.tap")));
         assertTrue(Files.exists(reports.resolve("html/index.html")));
+
+        Files.writeString(project.resolve("build.gradle"), "\nelide { test { bail.set(1) } }\n", StandardOpenOption.APPEND);
+        Files.writeString(project.resolve("arith.test.js"), """
+                const { test } = require('node:test');
+                test('first failure', () => { throw Error('stop'); });
+                test('should never execute', () => { throw Error('unreachable'); });
+                """);
+        runner.buildAndFail();
+        String failed = Files.readString(reports.resolve("TEST-elideTest.xml"));
+        assertTrue(failed.contains("first failure"), failed);
+        assertFalse(failed.contains("should never execute") || failed.contains("answer = 42"), failed);
     }
 }
