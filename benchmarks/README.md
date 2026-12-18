@@ -167,3 +167,18 @@ It exercises TestKit and both compiler modes against a loopback HTTP cache first
 and 9.9.3 it then measures one and ten modules with a single warmup and three timed rounds per scenario.
 Download the `consumer-results-<version>` workflow artifacts for the raw JSON. Timings have no pass threshold.
 Use a controlled machine and more samples before drawing performance conclusions.
+
+## Parallel scaling
+
+Use the same installed toolchains for each run. The incremental harness enables parallel project
+execution and records the worker limit in each JSON file. Two workers remain the default.
+
+```sh
+for workers in 1 4; do
+    python3 benchmarks/incremental.py --workers "$workers" --modules 10 --warmups 1 --rounds 3
+done
+```
+
+Compare the ABI edit to exercise downstream parallelism. The body edit should compile only the
+API module. The persistent compiler setting controls the Elide worker independently of Gradle's
+worker limit. Use more samples for publication and keep machine load stable.

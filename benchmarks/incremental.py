@@ -81,7 +81,7 @@ def benchmark(work, mode, modules, args, env, result):
     names = fixture(work, mode, modules)
     source = work / "m0/src/main/java/Api.java"
     classpath = os.pathsep.join(["m0/build/classes/java/test", *[n + "/build/classes/java/main" for n in names]])
-    gradle = [args.gradle, "--offline", "--daemon", "--console=plain", "--max-workers=2",
+    gradle = [args.gradle, "--offline", "--daemon", "--console=plain", f"--max-workers={args.workers}", "--parallel",
               "--warning-mode=fail", "--configuration-cache-problems=fail", "--configuration-cache",
               "--build-cache", "testClasses"]
 
@@ -114,7 +114,7 @@ def benchmark(work, mode, modules, args, env, result):
             result[scenario].append(round(elapsed, 6))
 
     sample("initial", 1, 1000, False)
-    configure = [args.gradle, "--offline", "--daemon", "--console=plain", "--max-workers=2",
+    configure = [args.gradle, "--offline", "--daemon", "--console=plain", f"--max-workers={args.workers}", "--parallel",
                  "--warning-mode=fail", "--no-configuration-cache", "--no-build-cache", "help"]
     for i in range(args.warmups + args.rounds):
         record = i >= args.warmups
@@ -148,11 +148,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--modules", type=int, choices=(1, 10, 50), nargs="+", default=[1])
     parser.add_argument("--modes", choices=MODES, nargs="+", default=MODES)
+    parser.add_argument("--workers", type=int, default=2, help="maximum parallel Gradle workers")
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--warmups", type=int, default=1)
     args = parser.parse_args()
-    if args.rounds < 1 or args.warmups < 0:
-        parser.error("Choose at least one round and nonnegative warmups.")
+    if args.workers < 1 or args.rounds < 1 or args.warmups < 0:
+        parser.error("Choose positive workers, at least one round and nonnegative warmups.")
     args.gradle = shutil.which(os.getenv("GRADLE_BIN", "gradle"))
     if args.gradle:
         args.gradle = str(Path(args.gradle).absolute())
@@ -172,7 +173,7 @@ def main():
         java = command([args.java, "-version"], root, env)
         if 'version "17.' not in java:
             parser.error("Set JAVA_HOME to Java 17 for comparable results.")
-        report = {"java": java.strip(), "platform": platform.platform(), "workers": 2,
+        report = {"java": java.strip(), "platform": platform.platform(), "workers": args.workers, "parallel": True,
                   "gradle": command([args.gradle, "--version"], root, env).strip(),
                   "elide": command([elide, "--version"], root, env).strip(),
                   "warmups": args.warmups, "rounds": args.rounds, "series": []}
