@@ -108,3 +108,14 @@ On 1.7.0-rc.1, a mixed JVM and JS run can return measurements for both engines w
 The task rejects incomplete data and keeps the available measurements for diagnosis. Plain TAP without engine
 metadata only supports the whole-report checks. These checks cannot detect every omitted source. Review
 the measured file list before using a threshold. Ordinary test runs leave coverage disabled.
+
+## Fail-fast and cancellation
+
+Set `bail` to 1 and `concurrency` to 1 to request a stop on the first failure.
+Elide 1.7.0 RC1 stops subsequent JavaScript tests in the native fixture. JUnit can still
+finish other methods in the current class. Gradle preserves every reported failure in
+TAP and XML, including failures received after the requested limit.
+
+A Gradle task timeout interrupts the runtime process. An interrupted test run can leave
+partial streams. The next run clears the previous XML, suite and coverage outputs before
+launching Elide. An interrupted command can be retried with the same configuration cache.
