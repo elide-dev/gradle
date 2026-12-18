@@ -188,3 +188,13 @@ warm no-op builds, method-body edits, inlined constant changes, local cache rest
 of stale class files. Smoke runs covered one module on Gradle 7.4.2, 8.13 and 9.9.3, and larger builds with
 ten and fifty modules on JDK 17. These small samples verify behavior. For performance comparisons, repeat with the same module counts, installed tools
 and hardware, include warmups and compare the raw JSON samples under `benchmarks/build/`.
+
+## Check the deployed Gradle guide
+
+Run `python3 scripts/check-live-guide.py` with curl installed to compare the published English
+and translated Markdown against the [remote example](../example-project-remote/settings.gradle.kts).
+It checks HTTPS reachability of linked pages, both release markers, the sitemap and the LLM index.
+It exits nonzero for drift. Keep this separate from offline documentation validation.
+In the [live docs](https://elide.help/docs/build-tools-gradle), search for Gradle and open the
+plugin result. Then run `bash scripts/verify-published.sh` with Java 17 to verify a fresh
+consumer, two offline builds and configuration cache reuse.
