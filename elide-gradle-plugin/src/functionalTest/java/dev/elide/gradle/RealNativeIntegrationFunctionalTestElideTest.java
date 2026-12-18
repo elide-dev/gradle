@@ -54,8 +54,7 @@ class RealNativeIntegrationFunctionalTestElideTest {
         assertTrue(failed.contains("first failure"), failed);
         assertFalse(failed.contains("should never execute") || failed.contains("answer = 42"), failed);
 
-        // Some engines finish the current class even after hitting the bail limit. Never
-        // truncate the TAP stream or hide a failure that the runtime actually reported.
+        // JUnit can emit a skipped result for the cancelled method. It must never execute.
         Files.delete(project.resolve("arith.test.js"));
         Files.writeString(project.resolve("elide.pkl"), "amends \"elide:project.pkl\"\nname = \"sample\"\n");
         Files.writeString(Files.createDirectories(project.resolve("src/main/java")).resolve("Demo.java"),
@@ -72,10 +71,11 @@ class RealNativeIntegrationFunctionalTestElideTest {
                 "--configuration-cache-problems=fail", "--max-workers=2").buildAndFail();
         String tap = Files.readString(reports.resolve("results.tap"));
         long failures = tap.lines().filter(line -> line.startsWith("not ok ")).count();
-        assertTrue(failures == 1 || failures == 2, tap);
+        assertEquals(1, failures, tap);
+        assertFalse(tap.contains("second assertion"), tap);
         String jvm = Files.readString(reports.resolve("TEST-elideTest.xml"));
         assertTrue(jvm.contains("first assertion") && jvm.contains("failures=\"" + failures + "\""), jvm);
-        assertEquals(failures == 2, jvm.contains("second assertion"), jvm);
+        assertFalse(jvm.contains("second assertion"), jvm);
         assertFalse(jvm.contains("first failure"), jvm);
     }
 

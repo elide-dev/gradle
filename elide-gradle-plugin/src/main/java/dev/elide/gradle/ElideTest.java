@@ -95,7 +95,9 @@ public abstract class ElideTest extends ElideReportingCommand {
         getIncludeTags().get().forEach(value -> args.add("--include-tag=" + value));
         getExcludeTags().get().forEach(value -> args.add("--exclude-tag=" + value));
         positive(args, "--concurrency", getConcurrency());
-        positive(args, "--bail", getBail());
+        // RC1 forwards bare --bail to JUnit, but ignores the equivalent --bail=1.
+        if (getBail().getOrElse(0) == 1) args.add("--bail");
+        else positive(args, "--bail", getBail());
         positive(args, "--test-timeout", getTestTimeoutMillis());
         for (String path : getPaths().get()) {
             if (path.isBlank() || path.startsWith("-")) {

@@ -112,8 +112,8 @@ the measured file list before using a threshold. Ordinary test runs leave covera
 ## Fail-fast and cancellation
 
 Set `bail` to 1 and `concurrency` to 1 to request a stop on the first failure.
-Elide 1.7.0 RC1 stops subsequent JavaScript tests in the native fixture. JUnit can still
-finish other methods in the current class. Gradle preserves every reported failure in
+Gradle uses bare `--bail` for this case because Elide 1.7.0 RC1 ignores `--bail=1` on JUnit.
+The native tests verify both JavaScript and JUnit stop after the first failure. Gradle preserves every reported failure in
 TAP and XML, including failures received after the requested limit.
 
 A Gradle task timeout interrupts the runtime process. An interrupted test run can leave

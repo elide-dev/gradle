@@ -77,7 +77,7 @@ class ElideTapFunctionalTest {
         assertEquals(2, args.size());
         assertTrue(args.get(0).startsWith("test --coverage "), args.toString());
         for (String flag : List.of("--reporter=tap", "--reporter-outfile=", "--select=class:example.IntegrationTest",
-                "--include-tag=slow", "--exclude-tag=network", "--where=true", "--concurrency=2", "--bail=1",
+                "--include-tag=slow", "--exclude-tag=network", "--where=true", "--concurrency=2", "--bail",
                 "--test-timeout=5000", "--test-name-pattern=example.+", "src/test")) {
             assertTrue(args.get(0).contains(flag), args.toString());
         }
