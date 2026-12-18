@@ -125,7 +125,7 @@ public abstract class ElideProjectTasks extends ElideCommand implements ElideOff
         var errors = new ElideExecTask.BoundedOutputStream(ElideExecTask.RedactionPolicy.create());
         try {
             try (var output = Files.newOutputStream(raw)) {
-                var result = getExecOperations().exec(spec -> {
+                var result = execElide(spec -> {
                     spec.executable(getElideExecutable().get().getAsFile());
                     spec.workingDir(getWorkingDirectory());
                     spec.args(args);

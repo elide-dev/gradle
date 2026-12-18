@@ -32,6 +32,7 @@ public class ElideCloudPlugin implements Plugin<Project> {
                 task.setDescription("Download and verify a Cloud artifact."));
         tasks.register("elideCloudMaven", ElideCloudMaven.class, task -> {
             task.setGroup("elide cloud");
+            ElideTraceService.wire(project, task, task.getTraceService());
             task.setDescription("Nominate a staged Maven release and optionally promote it.");
         });
     }

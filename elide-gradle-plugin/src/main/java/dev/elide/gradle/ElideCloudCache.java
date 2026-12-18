@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.LongAdder;
 public class ElideCloudCache extends AbstractBuildCache {
     private String executable = "elide-cloud", project = "";
     private boolean organization;
+    org.gradle.api.provider.Provider<ElideTraceService> trace;
 
     /** Read-only remote by default. */
     public ElideCloudCache() { setPush(false); }
@@ -44,18 +45,22 @@ public class ElideCloudCache extends AbstractBuildCache {
 
     private static final class Remote implements BuildCacheService {
         private final ElideCloudClient client;
+        private final org.gradle.api.provider.Provider<ElideTraceService> trace;
         private final boolean offline, push;
         private final LongAdder hits = new LongAdder(), misses = new LongAdder(), bytes = new LongAdder();
         private volatile boolean unavailable;
 
         Remote(ElideCloudCache config, boolean offline) {
             this.offline = offline;
+            trace = config.trace;
             push = config.isPush();
             client = new ElideCloudClient(config.executable, config.project, config.organization, push, 35000);
         }
 
         @Override public boolean load(BuildCacheKey key, BuildCacheEntryReader reader) {
             if (offline || unavailable) return false;
+            long start = System.currentTimeMillis();
+            boolean hit = false;
             try {
                 var dir = Files.createTempDirectory("elide-cache-");
                 var file = dir.resolve("entry");
@@ -65,6 +70,7 @@ public class ElideCloudCache extends AbstractBuildCache {
                     if (receipt == null) { misses.increment(); return false; }
                     ElideCloudClient.verify(receipt, ElideDownloader.sha256(file));
                     try (var in = Files.newInputStream(file)) { reader.readFrom(in); }
+                    hit = true;
                     hits.increment();
                     bytes.add(Files.size(file));
                     return true;
@@ -72,20 +78,37 @@ public class ElideCloudCache extends AbstractBuildCache {
             } catch (IOException | RuntimeException failure) {
                 disable();
                 return false;
+            } finally {
+                timing("elide.cache.load", start, unavailable ? "failed" : hit ? "hit" : "miss");
             }
         }
 
         @Override public void store(BuildCacheKey key, BuildCacheEntryWriter writer) {
             if (offline || unavailable || !push || writer.getSize() > ElideCloudClient.LIMIT) return;
+            long start = System.currentTimeMillis();
+            boolean stored = false;
             try {
                 var file = Files.createTempFile("elide-cache-", ".bin");
                 try {
                     try (var out = Files.newOutputStream(file)) { writer.writeTo(out); }
                     if (Files.size(file) > ElideCloudClient.LIMIT) return;
                     client.object("cache", "gradle-put", Map.of("key", key.getHashCode()), "--input", file.toString());
+                    stored = true;
                     bytes.add(Files.size(file));
                 } finally { Files.deleteIfExists(file); }
             } catch (IOException | RuntimeException failure) { disable(); }
+            finally {
+                timing("elide.cache.store", start, unavailable ? "failed" : stored ? "stored" : "skipped");
+            }
+        }
+
+        private void timing(String operation, long start, String outcome) {
+            if (trace == null) return;
+            try {
+                trace.get().cache(operation, start, outcome);
+            } catch (RuntimeException unavailable) {
+                // A closing listener cannot affect cache hits or writes.
+            }
         }
 
         private void disable() {

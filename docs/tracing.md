@@ -21,7 +21,8 @@ plugins {
 elideTracing {
     enabled.set(providers.gradleProperty("traceBuild").map { it == "true" }.orElse(false))
     endpoint.set("http://127.0.0.1:4318/v1/traces")
-    taskNames.set(setOf("compileJava", "elideTest", "publish"))
+    taskNames.set(setOf("compileJava", "elideTest", "publish", "cloudCache"))
+    operationSpans.set(true)
 }
 ```
 
@@ -36,9 +37,7 @@ in place of the `elideTracing { ... }` accessor.
 The [task completion listener](https://docs.gradle.org/current/javadoc/org/gradle/build/event/BuildEventsListenerRegistry.html)
 records one span per matching completed task across all projects in this build. The enclosing `gradle.tasks`
 span covers the earliest start to latest finish of those tasks, including overlapping work. The trace excludes
-configuration time, unrelated tasks and included builds with their own settings. It cannot measure individual
-Elide subprocesses, remote cache requests, or publishing requests. Those durations are part of the containing
-task. A failure marks the affected task and its enclosing span. A cancelled build can report only events
+configuration time, unrelated tasks and included builds with their own settings. Operation spans are optional. Their times overlap the containing span, so avoid summing them into total task time. A failure marks the affected task and its enclosing span. A cancelled build can report only events
 delivered before Gradle closes the service. An abrupt termination can lose the entire trace.
 
 | Exported field | Content |
@@ -57,11 +56,32 @@ all names starting with `publish`. Replace the selection with `taskNames.set(...
 The payload omits project names, task paths, command lines, file paths, environment variables, failure messages,
 diagnostics, host identifiers and repository URLs. Activity, timings and task categories can still reveal build
 patterns. Choose a trusted collector. The direct HTTP transport reads no ambient tracing or authentication variables and adds
-no scan links or process environment variables.
+no process environment variables. Scan links require a separate opt-in.
 
 With `cloudExecutable` selected, the CLI uses its Cloud access token and service routing. The CLI
 limits telemetry requests to 112 KiB. Lower `maxTaskSpans` if an export exceeds this size. The timeout
 includes CLI startup. Delivery is best effort.
+
+## Operation spans and scan links
+
+Set `operationSpans` to true for a second, independently bounded list of up to `maxTaskSpans`
+operations. The default is false. Enable it in settings where the project plugins share the tracing
+plugin classpath. Only retained, selected tasks receive child spans.
+
+- `elide.process` covers each invocation from an `ElideCommand` task such as build, test, bundle,
+  site, JVM library or doctor. It records the process exit outcome. A findings exit code may be
+  nonzero even if the task accepts the result. JavaCompile workers and nested subprocesses are excluded.
+- `elide.maven.nominate`, `elide.maven.upload` and `elide.maven.promote` measure individual hosted
+  Maven HTTP requests through response parsing. Receipt validation belongs to the parent task.
+- Also add `cloudCache` to `taskNames` to record Cloud cache loads and stores across the build.
+  Gradle supplies no task identity to cache services. These spans belong to the enclosing span and
+  can extend its interval. Outcomes include hit, miss, stored, skipped and failed. Cache keys,
+  filenames, coordinates and repository URLs stay local.
+
+To link a trace to an existing [build scan](build-scans.md), supply a sampled upstream `traceParent`,
+enable Elide scan metadata and set `scanLinkBase` to your approved HTTPS viewer URL ending in a slash.
+The plugin appends only the trace ID. Anyone who sees the scan can see that URL and ID. The viewer
+must enforce its own access controls. A link does not guarantee the collector accepted the trace.
 
 ## Limits and transport
 

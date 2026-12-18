@@ -151,7 +151,7 @@ public abstract class ElideBuild extends ElideReportingCommand implements ElideO
         Files.deleteIfExists(report);
         try {
             try (var output = Files.newOutputStream(raw)) {
-                code = getExecOperations().exec(spec -> {
+                code = execElide(spec -> {
                     spec.executable(getElideExecutable().get().getAsFile());
                     spec.workingDir(getWorkingDirectory());
                     spec.args(args);

@@ -70,7 +70,7 @@ public abstract class ElideTool extends ElideCommand implements ElideOfflineMode
         String operation = args.get(0);
         if (!getOutputFile().isPresent() && Set.of("dev", "serve", "run").contains(operation)) {
             // User programs need a live console, including when they run until cancelled.
-            getExecOperations().exec(spec -> {
+            execElide(spec -> {
                 spec.executable(getElideExecutable().get().getAsFile());
                 spec.workingDir(getWorkingDirectory());
                 if (isOfflineMode()) spec.environment("UV_OFFLINE", "1");

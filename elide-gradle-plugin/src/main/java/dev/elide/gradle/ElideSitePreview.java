@@ -51,7 +51,7 @@ public abstract class ElideSitePreview extends ElideCommand {
             else spec.from(getSiteDirectory(), child -> child.into(prefix.substring(1)));
         });
         getLogger().lifecycle("Previewing http://127.0.0.1:{}{}", port, prefix);
-        getExecOperations().exec(spec -> {
+        execElide(spec -> {
             spec.executable(getElideExecutable().get().getAsFile());
             spec.workingDir(root);
             spec.args("--no-env", "--no-properties", "--no-color", "--no-otel",

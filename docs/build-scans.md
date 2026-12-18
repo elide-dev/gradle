@@ -29,3 +29,7 @@ restored from cache. In a multi-project build, multiple policies can appear unde
 names, executable paths, version strings, task arguments, environment variables, source code and diagnostics.
 Review your scan plugin's [data collection and obfuscation options](https://docs.gradle.com/develocity/legacy/gradle-plugin/current/)
 separately.
+
+A separately configured [OTLP trace link](tracing.md#operation-spans-and-scan-links) can accompany
+these values when a trusted upstream supplies a sampled trace parent. Leave `scanLinkBase` unset
+to keep trace IDs and viewer URLs out of scans.

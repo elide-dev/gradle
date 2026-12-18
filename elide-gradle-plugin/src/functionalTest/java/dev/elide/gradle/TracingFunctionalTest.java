@@ -230,4 +230,27 @@ class TracingFunctionalTest {
         runner.withArguments(args).build();
         assertTrue(requests.isEmpty());
     }
+    @Test @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void processSpansHaveRedactedNamesAndRealTaskParents() throws Exception {
+        Files.writeString(project.resolve("build.gradle"), """
+                plugins { id 'dev.elide' }
+                elide { runtime { executable = layout.projectDirectory.file('private-elide') } }
+                """);
+        var tool = project.resolve("private-elide");
+        assertTrue(Files.writeString(tool, "#!/bin/sh\necho private-output\n").toFile().setExecutable(true));
+        var runner = fixture("taskNames.set(['elideDoctor'] as Set)\nenabled.set(true)\noperationSpans.set(true)", "elideDoctor");
+        runner.build();
+        assertEquals(3, spans().size());
+        assertTrue(runner.build().getOutput().contains("Reusing configuration cache"));
+        var trace = spans();
+        assertEquals(3, trace.size());
+        var child = trace.get(2).getAsJsonObject();
+        assertEquals("elide.process", child.get("name").getAsString());
+        assertEquals(trace.get(1).getAsJsonObject().get("spanId"), child.get("parentSpanId"));
+        Files.writeString(tool, "#!/bin/sh\nexit 2\n");
+        runner.buildAndFail();
+        assertEquals(2, spans().get(2).getAsJsonObject().getAsJsonObject("status").get("code").getAsInt());
+        fixture("taskNames.set(['elideDoctor'] as Set)\nenabled.set(true)", "elideDoctor").buildAndFail();
+        assertEquals(2, spans().size());
+    }
 }

@@ -26,6 +26,23 @@ public abstract class ElideCommand extends DefaultTask {
 
     @Inject protected abstract ExecOperations getExecOperations();
 
+    /** Optional build-scoped operation timing sink. */
+    @Internal public abstract org.gradle.api.provider.Property<ElideTraceService> getTraceService();
+
+    final org.gradle.process.ExecResult execElide(org.gradle.api.Action<org.gradle.process.ExecSpec> action) {
+        var trace = getTraceService().getOrNull();
+        if (trace == null) return getExecOperations().exec(action);
+        long start = System.currentTimeMillis();
+        boolean failed = true;
+        try {
+            var result = getExecOperations().exec(action);
+            failed = result.getExitValue() != 0;
+            return result;
+        } finally {
+            trace.record(getPath(), "elide.process", start, failed);
+        }
+    }
+
     boolean offlineTools() { return false; }
 
     final int invoke(List<String> arguments, Path document, boolean findingsAllowed) throws IOException {
@@ -38,7 +55,7 @@ public abstract class ElideCommand extends DefaultTask {
         if (document != null) Files.createDirectories(document.getParent());
         try (OutputStream output = document == null
                 ? new ElideExecTask.BoundedOutputStream(policy) : Files.newOutputStream(document)) {
-            var result = getExecOperations().exec(spec -> {
+            var result = execElide(spec -> {
                 spec.executable(getElideExecutable().get().getAsFile());
                 spec.workingDir(working.toFile());
                 spec.args(arguments);

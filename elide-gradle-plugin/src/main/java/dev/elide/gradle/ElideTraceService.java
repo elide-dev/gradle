@@ -33,7 +33,32 @@ public abstract class ElideTraceService implements BuildService<ElideTraceServic
     /** Gradle-managed configuration, independent of any project or task instance. */
     public interface Parameters extends BuildServiceParameters, ElideTracingSettings {}
 
-    private record Timing(String name, long start, long end, String outcome) {}
+    private record Timing(String path, String name, long start, long end, String outcome) {}
+    private final List<Timing> operations = new ArrayList<>();
+
+    static void wire(org.gradle.api.Project project, org.gradle.api.Task task,
+                     org.gradle.api.provider.Property<ElideTraceService> target) {
+        var registration = project.getGradle().getSharedServices().getRegistrations().findByName("dev.elide.tracing");
+        if (registration == null || !(registration.getParameters() instanceof Parameters settings)
+                || !settings.getOperationSpans().get()) return;
+        var service = registration.getService();
+        target.set(service.map(ElideTraceService.class::cast));
+        task.usesService(service);
+    }
+
+    synchronized void cache(String name, long start, String outcome) {
+        if (!sampled || operations.size() >= limit) return;
+        long end = Math.max(start, System.currentTimeMillis());
+        first = Math.min(first, start);
+        last = Math.max(last, end);
+        operations.add(new Timing(null, name, start, end, outcome));
+    }
+
+    synchronized void record(String path, String name, long start, boolean failed) {
+        if (!sampled || operations.size() >= limit || !selection.contains(path.substring(path.lastIndexOf(':') + 1))) return;
+        operations.add(new Timing(path, name, start, Math.max(start, System.currentTimeMillis()),
+                failed ? "failed" : "executed"));
+    }
 
     private final List<Timing> timings = new ArrayList<>();
     private final String parent = getParameters().getTraceParent().getOrNull();
@@ -63,7 +88,7 @@ public abstract class ElideTraceService implements BuildService<ElideTraceServic
             return;
         }
         String label = ElideTracingPlugin.TASKS.contains(name) ? name : "custom";
-        timings.add(new Timing(label, result.getStartTime(), result.getEndTime(), outcome(result)));
+        timings.add(new Timing(path, label, result.getStartTime(), result.getEndTime(), outcome(result)));
     }
 
     private static String outcome(TaskOperationResult result) {
@@ -78,7 +103,7 @@ public abstract class ElideTraceService implements BuildService<ElideTraceServic
 
     @Override
     public synchronized void close() {
-        if (timings.isEmpty()) return;
+        if (timings.isEmpty() && operations.stream().noneMatch(op -> op.path() == null)) return;
         try {
             int timeout = getParameters().getTimeoutMillis().get();
             if (getParameters().getCloudExecutable().isPresent()) {
@@ -113,9 +138,18 @@ public abstract class ElideTraceService implements BuildService<ElideTraceServic
         var spans = new ArrayList<Map<String, Object>>();
         spans.add(span(traceId, root, parent == null ? null : parent.substring(36, 52), "gradle.tasks",
                 first, last, failed, attribute("gradle.tasks.dropped", "intValue", Long.toString(dropped))));
+        var parents = new java.util.HashMap<String, String>();
         for (var timing : timings) {
-            spans.add(span(traceId, id(8), root, "gradle.task." + timing.name(), timing.start(), timing.end(),
+            String taskId = id(8);
+            parents.put(timing.path(), taskId);
+            spans.add(span(traceId, taskId, root, "gradle.task." + timing.name(), timing.start(), timing.end(),
                     "failed".equals(timing.outcome()), attribute("gradle.task.outcome", "stringValue", timing.outcome())));
+        }
+        for (var operation : operations) {
+            String taskId = operation.path() == null ? root : parents.get(operation.path());
+            if (taskId != null) spans.add(span(traceId, id(8), taskId, operation.name(), operation.start(),
+                    operation.end(), "failed".equals(operation.outcome()),
+                    attribute("elide.operation.outcome", "stringValue", operation.outcome())));
         }
         var resource = Map.of("attributes", List.of(attribute("service.name", "stringValue", "elide-gradle")));
         var scope = Map.of("scope", Map.of("name", "dev.elide.tracing"), "spans", spans);

@@ -12,7 +12,8 @@ ELIDE_CLOUD_CLI=/path/to/elide-cloud python3 scripts/verify-cloud.py --benchmark
 After the loopback correctness checks, the script times `clean compileJava` on a one-class project.
 Each mode gets a warmup followed by five measured runs with configuration cache reuse. The modes are
 disabled cache, an isolated local cache and the Cloud CLI against a loopback service. The script checks
-the restore outcomes, disables tracing during measurement and prints JSON samples and medians in
+the restore outcomes, measures Cloud restore both with tracing disabled and with an OTLP export to loopback,
+and prints JSON samples and medians in
 milliseconds. The local server uses synthetic leases. Run on an idle machine when comparing overhead.
 These numbers exclude hosted service latency, WAN transfer time and device signing.
 

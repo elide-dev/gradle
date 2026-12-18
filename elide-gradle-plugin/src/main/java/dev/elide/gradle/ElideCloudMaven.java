@@ -22,6 +22,8 @@ import java.util.Map;
 /** Nominates a single staged Maven publication on the hosted pkg.st service. */
 @DisableCachingByDefault(because = "Explicit hosted Maven publication.")
 public abstract class ElideCloudMaven extends DefaultTask implements ElideOfflineMode {
+    /** Optional, redacted publication timings. */
+    @Internal public abstract Property<ElideTraceService> getTraceService();
     /** Hosted repository ID. */
     @Input public abstract Property<String> getRepository();
     /** Maven group ID. */
@@ -80,23 +82,36 @@ public abstract class ElideCloudMaven extends DefaultTask implements ElideOfflin
         if (token == null || !token.matches("[A-Za-z0-9._~-]+"))
             throw new GradleException("Set ELIDE_MAVEN_ACCESS_TOKEN for the hosted Maven repository.");
         String root = "https://api.pkg.st/v1/hosted/repositories/" + repository + "/releases";
-        var release = transfer(root, token, folder, files, manifest, getPromote().get());
+        var trace = getTraceService().getOrNull();
+        var release = transfer(root, token, folder, files, manifest, getPromote().get(),
+                (name, start, failed) -> {
+                    if (trace != null) trace.record(getPath(), name, start, failed);
+                });
         getLogger().lifecycle("Maven nomination {}", release);
     }
 
     static String transfer(String root, String token, Path folder, List<Asset> files, byte[] manifest,
             boolean promote) throws IOException, InterruptedException {
+        return transfer(root, token, folder, files, manifest, promote, (name, start, failed) -> {});
+    }
+
+    interface Observer {
+        void record(String name, long start, boolean failed);
+    }
+
+    static String transfer(String root, String token, Path folder, List<Asset> files, byte[] manifest,
+            boolean promote, Observer observer) throws IOException, InterruptedException {
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-        String id = ElideCloudClient.string(send(http, token, root, "POST", "application/json",
+        String id = ElideCloudClient.string(send(observer, "elide.maven.nominate", http, token, root, "POST", "application/json",
                 HttpRequest.BodyPublishers.ofByteArray(manifest)), "releaseId");
         if (!id.matches("[a-f0-9]{64}")) throw new GradleException("Invalid Maven nomination ID.");
         for (var file : files) {
-            var receipt = send(http, token, root + "/" + id + "/blobs/" + file.sha256, "PUT",
+            var receipt = send(observer, "elide.maven.upload", http, token, root + "/" + id + "/blobs/" + file.sha256, "PUT",
                     "application/octet-stream", HttpRequest.BodyPublishers.ofFile(folder.resolve(file.name)));
             if (!file.sha256.equals(ElideCloudClient.string(receipt, "sha256"))) throw new GradleException("Maven digest mismatch.");
         }
         if (promote) {
-            var response = send(http, token, root + "/" + id + "/promote", "POST",
+            var response = send(observer, "elide.maven.promote", http, token, root + "/" + id + "/promote", "POST",
                     "application/json", HttpRequest.BodyPublishers.noBody());
             if (!id.equals(ElideCloudClient.string(response, "releaseId")) || !"promoted".equals(ElideCloudClient.string(response, "state")))
                 throw new GradleException("Maven promotion was not confirmed.");
@@ -104,7 +119,20 @@ public abstract class ElideCloudMaven extends DefaultTask implements ElideOfflin
         return id;
     }
 
-    private static JsonObject send(HttpClient client, String token, String url, String method, String type,
+    private static JsonObject send(Observer observer, String operation, HttpClient client, String token, String url,
+            String method, String type, HttpRequest.BodyPublisher body) throws IOException, InterruptedException {
+        long start = System.currentTimeMillis();
+        boolean failed = true;
+        try {
+            var result = request(client, token, url, method, type, body);
+            failed = false;
+            return result;
+        } finally {
+            observer.record(operation, start, failed);
+        }
+    }
+
+    private static JsonObject request(HttpClient client, String token, String url, String method, String type,
             HttpRequest.BodyPublisher body) throws IOException, InterruptedException {
         var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(2))
                 .header("Authorization", "Bearer " + token).header("Content-Type", type).method(method, body).build();

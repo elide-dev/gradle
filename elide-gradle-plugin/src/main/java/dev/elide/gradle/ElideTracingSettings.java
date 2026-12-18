@@ -5,6 +5,12 @@ import org.gradle.api.provider.SetProperty;
 
 /** Settings for opt-in export of selected Gradle task timings to an OTLP/HTTP collector. */
 public interface ElideTracingSettings {
+    /** Optional HTTPS trace viewer base ending in a slash, for scans with a sampled upstream parent. */
+    Property<String> getScanLinkBase();
+
+    /** Include bounded child spans for supported Elide commands. Off by default. */
+    Property<Boolean> getOperationSpans();
+
     /** Use this Cloud CLI for authenticated telemetry instead of a direct collector URL. */
     Property<String> getCloudExecutable();
     /** Whether to export traces. Defaults to false. Offline builds never export. */

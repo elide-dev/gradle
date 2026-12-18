@@ -158,7 +158,7 @@ public abstract class ElideStaticSite extends ElideCommand {
                 "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME")) environment.put(key, home);
         String tmp = Files.createDirectory(working.resolve("tmp")).toString();
         for (String key : List.of("TMP", "TEMP", "TMPDIR")) environment.put(key, tmp);
-        int exit = getExecOperations().exec(spec -> {
+        int exit = execElide(spec -> {
             spec.executable(getElideExecutable().get().getAsFile());
             spec.workingDir(working);
             spec.setEnvironment(environment);

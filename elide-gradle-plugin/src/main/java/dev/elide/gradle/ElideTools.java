@@ -13,6 +13,7 @@ final class ElideTools {
         var build = layout.getBuildDirectory();
         var tasks = project.getTasks();
         tasks.withType(ElideCommand.class).configureEach(task -> {
+            ElideTraceService.wire(project, task, task.getTraceService());
             task.getElideExecutable().convention(runtime.executable());
             task.getWorkingDirectory().convention(root);
             if (!(task instanceof ElideSitePreview)

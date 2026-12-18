@@ -36,6 +36,7 @@ fault = None
 private = "private-server-diagnostic"
 secrets = {access, maven, private}
 errors = []
+spans = []
 
 
 class Endpoint(ThreadingHTTPServer):
@@ -82,6 +83,7 @@ class Server(BaseHTTPRequestHandler):
         if self.path == "/v1/traces":
             assert self.command == "POST" and token == access and json.loads(data)["resourceSpans"]
             assert all(secret.encode() not in data for secret in secrets)
+            spans.extend(json.loads(data)["resourceSpans"][0]["scopeSpans"][0]["spans"])
             if fault == "trace":
                 return self.reply(503, json.dumps(dict(error=private)).encode())
             return self.reply()
@@ -180,6 +182,8 @@ elideTracing {
     enabled.set(!providers.gradleProperty('measure').isPresent())
     cloudExecutable.set(System.getenv('ELIDE_CLOUD_CLI'))
     timeoutMillis.set(5000)
+    operationSpans.set(true)
+    taskNames.add("cloudCache")
 }
 """
 build = """
@@ -246,14 +250,18 @@ def run(folder, *tasks, fails=None, simulate=None):
 def measure(folder):
     samples = {}
     for mode, flags in {"disabled": ["--no-build-cache"], "local": ["--build-cache", "-PlocalOnly"],
-                        "cloud_loopback": ["--build-cache"]}.items():
-        command = ["clean", "compileJava", "-Pmeasure", *flags]
+                        "cloud_loopback": ["--build-cache"], "cloud_traced": ["--build-cache"]}.items():
+        command = ["clean", "compileJava", *flags]
+        if mode != "cloud_traced":
+            command.append("-Pmeasure")
         run(folder, *command)
         times = []
         for _ in range(rounds):
+            before = len(requests)
             start = time.perf_counter()
             output = run(folder, *command)
             times.append(round(1000 * (time.perf_counter() - start), 2))
+            assert (("POST", "/v1/traces") in requests[before:]) == (mode == "cloud_traced")
             assert "Configuration cache entry reused" in output
             assert ("compileJava FROM-CACHE" in output) == (mode != "disabled")
         samples[mode] = dict(milliseconds=times, median=statistics.median(times))
@@ -274,8 +282,12 @@ with Endpoint(("127.0.0.1", 0), Server) as server, tempfile.TemporaryDirectory()
     run(first, "compileJava", "--build-cache", "-Pwriter")
     assert any(path.startswith("/v1/cache/gradle/") for path in objects)
     assert ("POST", "/v1/traces") in requests
+    assert {"elide.cache.load", "elide.cache.store"} <= {span["name"] for span in spans}, spans
+    spans.clear()
     assert "compileJava FROM-CACHE" in run(second, "clean", "compileJava", "--build-cache")
     assert "Configuration cache entry reused" in run(second, "clean", "compileJava", "--build-cache")
+    hits = [span for span in spans if span["name"] == "elide.cache.load"]
+    assert len(hits) == 2 and all(hit["attributes"][0]["value"]["stringValue"] == "hit" for hit in hits)
     for failure in ("corrupt", "cache"):
         before = len(requests)
         output = run(second, "clean", "compileJava", "--build-cache", "-Pwriter", simulate=failure)

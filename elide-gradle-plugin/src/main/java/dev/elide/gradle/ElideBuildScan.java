@@ -5,7 +5,7 @@ import org.gradle.api.Project;
 import org.gradle.api.provider.Provider;
 import org.gradle.util.GradleVersion;
 
-/** Adds only fixed policy values to a scan controlled by the build owner. */
+/** Adds fixed policy values and an optional upstream trace link to a scan controlled by the build owner. */
 final class ElideBuildScan {
     private static final String DEVELOCITY = "com.gradle.develocity.agent.gradle.DevelocityConfiguration";
     private static final String ENTERPRISE = "com.gradle.enterprise.gradleplugin.GradleEnterpriseExtension";
@@ -34,6 +34,12 @@ final class ElideBuildScan {
                 value.invoke(scan, "Elide compiler policy", compiler);
                 value.invoke(scan, "Elide dependency policy", extension.getDependencyMode().get().name());
                 value.invoke(scan, "Elide verification reports", nativeReports ? "gradle-and-portable" : "portable");
+                var registration = project.getGradle().getSharedServices().getRegistrations().findByName("dev.elide.tracing");
+                if (registration != null && registration.getParameters() instanceof ElideTraceService.Parameters tracing
+                        && tracing.getScanLinkBase().isPresent()) {
+                    String url = tracing.getScanLinkBase().get() + tracing.getTraceParent().get().substring(3, 35);
+                    api.getMethod("link", String.class, String.class).invoke(scan, "Elide trace", url);
+                }
                 return;
             } catch (ReflectiveOperationException error) {
                 throw new GradleException("Unable to add Elide build scan metadata. Check the scan plugin version "

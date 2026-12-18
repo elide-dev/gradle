@@ -151,7 +151,7 @@ public abstract class ElideTest extends ElideReportingCommand {
         var started = Instant.now();
         int exit;
         try (var stdout = Files.newOutputStream(stream)) {
-            exit = getExecOperations().exec(spec -> {
+            exit = execElide(spec -> {
                 spec.executable(getElideExecutable().get().getAsFile());
                 spec.setWorkingDir(working.toFile());
                 spec.args(args);

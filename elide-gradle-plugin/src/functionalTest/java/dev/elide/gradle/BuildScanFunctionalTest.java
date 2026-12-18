@@ -28,6 +28,7 @@ class BuildScanFunctionalTest {
                 public class %s {
                     public RecordingScan getBuildScan() { return new RecordingScan(); }
                     public static class RecordingScan {
+                        public void link(String key, String url) { System.out.println("Captured " + key + "=" + url); }
                         public void tag(String tag) { System.out.println("Captured " + tag); }
                         public void value(String key, String value) { System.out.println("Captured " + key + "=" + value); }
                     }
@@ -61,5 +62,20 @@ class BuildScanFunctionalTest {
                 "Captured Elide verification reports=gradle-and-portable");
         assertEquals(expected, output.lines().filter(line -> line.startsWith("Captured ")).toList(), output);
         assertTrue(runner.build().getOutput().contains("Reusing configuration cache."));
+        Files.writeString(directory.resolve("settings.gradle"), """
+                plugins { id 'dev.elide.tracing' }
+                elideTracing {
+                    enabled.set(true)
+                    endpoint.set('http://127.0.0.1:4318/v1/traces')
+                    taskNames.set([] as Set)
+                    traceParent.set('00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01')
+                    scanLinkBase.set('https://viewer.example/trace/')
+                }
+                """);
+        args.remove("--offline");
+        var linked = runner.withArguments(args).build().getOutput();
+        assertEquals(!namespace.equals("unrelated"), linked.contains(
+                "Captured Elide trace=https://viewer.example/trace/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), linked);
+        assertFalse(linked.contains("bbbbbbbbbbbbbbbb"));
     }
 }

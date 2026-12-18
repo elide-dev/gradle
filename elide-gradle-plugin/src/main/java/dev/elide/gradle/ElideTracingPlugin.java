@@ -21,7 +21,7 @@ public abstract class ElideTracingPlugin implements Plugin<Settings> {
             "elidePython", "elideUvCompile", "elideUvCheck", "elideUvSync", "elideUvInstall",
             "elideProjectExport", "elideProjectLock", "elideProjectSbom",
             "elideAggregateReports", "elideAggregateTestReport", "compileJava", "compileTestJava",
-            "elideCloudUpload", "elideCloudDownload", "elideCloudMaven", "elideReportIndex",
+            "elideCloudUpload", "elideCloudDownload", "elideCloudMaven", "elideReportIndex", "elideJvmJar", "elideDoctor",
             "test", "check", "build", "jar", "javadoc", "publish");
 
     /** Supplies Gradle's public task completion listener registry. */
@@ -31,6 +31,7 @@ public abstract class ElideTracingPlugin implements Plugin<Settings> {
     @Override
     public void apply(Settings settings) {
         var options = settings.getExtensions().create("elideTracing", ElideTracingSettings.class);
+        options.getOperationSpans().convention(false);
         options.getEnabled().convention(false);
         options.getMaxTaskSpans().convention(256);
         options.getTimeoutMillis().convention(1000);
@@ -59,6 +60,8 @@ public abstract class ElideTracingPlugin implements Plugin<Settings> {
                     "dev.elide.tracing", ElideTraceService.class, spec -> {
                         var params = spec.getParameters();
                         params.getEnabled().set(true);
+                        params.getScanLinkBase().set(options.getScanLinkBase());
+                        params.getOperationSpans().set(options.getOperationSpans().get());
                         params.getEndpoint().set(options.getEndpoint());
                         params.getCloudExecutable().set(options.getCloudExecutable());
                         params.getMaxTaskSpans().set(options.getMaxTaskSpans());
@@ -68,6 +71,9 @@ public abstract class ElideTracingPlugin implements Plugin<Settings> {
                         params.getTaskNames().set(options.getTaskNames());
                     });
             getEvents().onTaskCompletion(listener);
+            if (options.getOperationSpans().get() && options.getTaskNames().get().contains("cloudCache")
+                    && settings.getBuildCache().getRemote() instanceof ElideCloudCache remote)
+                remote.trace = listener;
         });
     }
 
@@ -89,6 +95,13 @@ public abstract class ElideTracingPlugin implements Plugin<Settings> {
         var parent = options.getTraceParent().getOrNull();
         if (parent != null && !parent.matches("00-(?!0{32})[a-f0-9]{32}-(?!0{16})[a-f0-9]{16}-0[01]")) {
             throw new InvalidUserDataException("elideTracing.traceParent requires a valid W3C version 00 traceparent.");
+        }
+        if (options.getScanLinkBase().isPresent()) {
+            String base = options.getScanLinkBase().get();
+            if (!validEndpoint(base) || !base.startsWith("https://") || !base.endsWith("/")
+                    || parent == null || !parent.endsWith("-01"))
+                throw new InvalidUserDataException("scanLinkBase requires an HTTPS viewer base ending in / "
+                        + "and a sampled traceParent.");
         }
     }
 

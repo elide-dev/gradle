@@ -105,7 +105,13 @@ class ElideCloudMavenTest {
             assertEquals(id, ElideCloudMaven.transfer(root, "synthetic", folder, assets, "{}".getBytes(), false));
             assertEquals(List.of("POST /releases", "PUT /releases/" + id + "/blobs/" + sha), seen);
             seen.clear();
-            ElideCloudMaven.transfer(root, "synthetic", folder, assets, "{}".getBytes(), true);
+            var operations = new ArrayList<String>();
+            ElideCloudMaven.transfer(root, "synthetic", folder, assets, "{}".getBytes(), true,
+                    (operation, start, failed) -> {
+                        assertFalse(failed);
+                        operations.add(operation);
+                    });
+            assertEquals(List.of("elide.maven.nominate", "elide.maven.upload", "elide.maven.promote"), operations);
             assertEquals("POST /releases/" + id + "/promote", seen.get(2));
             seen.clear();
             conflict.set(true);
