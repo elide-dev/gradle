@@ -1,0 +1,81 @@
+name: "Extended consumer compatibility"
+
+"on":
+  schedule:
+    - cron: "34 10 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "extended-consumers-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  consumers:
+    name: "Gradle ${{ matrix.versions }} on Java 17"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - versions: "7.4.2,7.5.1,7.6.4"
+            benchmark: "7.4.2"
+          - versions: "8.0.2,8.5,8.9"
+            benchmark: "8.9"
+          - versions: "8.12.1,8.13,8.14.5"
+            benchmark: "8.13"
+          - versions: "9.0.0,9.2.1,9.7.1,9.9.3"
+            benchmark: "9.9.3"
+    steps:
+      - name: "Setup: Harden Runner"
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2
+        with:
+          disable-sudo: true
+          egress-policy: audit
+      - name: "Setup: Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Setup: Java 17"
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: "Setup: Gradle"
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        with:
+          gradle-version: ${{ matrix.benchmark }}
+      - name: "Setup: Elide"
+        id: elide
+        uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
+        with:
+          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/elide.linux-amd64.tgz"
+          version_tag: "1.7.0-rc.1"
+          telemetry: "false"
+      - name: "Test: Reports, repositories and native cache relocation"
+        env:
+          ELIDE_INTEGRATION_EXECUTABLE: ${{ steps.elide.outputs.path }}
+          CONSUMERS: ${{ matrix.versions }}
+        run: |
+          ./gradlew --configuration-cache --configuration-cache-problems=fail --warning-mode=fail \
+            --max-workers=2 "-Pelide.consumerGradle=$CONSUMERS" consumerMatrixTest benchmarkClasspath \
+            realNativeIntegrationTest --tests '*remoteCacheRestoresRealClasses*'
+      - name: "Measure: Local incremental build on Gradle ${{ matrix.benchmark }}"
+        env:
+          ELIDE_BIN: ${{ steps.elide.outputs.path }}
+        run: |
+          GRADLE_BIN="$(command -v gradle)"
+          export GRADLE_BIN
+          python3 benchmarks/incremental.py --modules 1 10 --rounds 3 --warmups 1
+      - name: "Reports: Tests and benchmark samples"
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: consumer-results-${{ matrix.benchmark }}
+          path: |
+            elide-gradle-plugin/build/reports/tests/
+            elide-gradle-plugin/build/test-results/
+            benchmarks/build/incremental-*.json

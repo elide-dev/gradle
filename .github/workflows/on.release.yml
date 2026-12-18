@@ -33,7 +33,14 @@ jobs:
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: |
+            21
+            17
+      - name: "Setup: Javadoc renderer"
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
       - name: "Setup: Gradle"
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
       - name: "Check: Tag matches version"
@@ -45,6 +52,10 @@ jobs:
           fi
       - name: "Build: Plugin and catalog"
         run: ./gradlew --no-daemon :elide-gradle-plugin:jar :elide-gradle-plugin:sourcesJar :elide-gradle-plugin:javadocJar :elide-gradle-catalog:generateCatalogAsToml
+      - name: "Check: Documentation and generated DSL"
+        run: |
+          python3 scripts/generate-dsl.py --check
+          python3 scripts/check-docs.py
       - name: "Release: GitHub"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,11 +106,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p '*.jar' -D elide-gradle-plugin/build/libs
-          # Preserve the version history of all four publications when Gradle writes local metadata.
-          for module in dev.elide.gradle.plugin settings/dev.elide.settings.gradle.plugin gradle/elide-gradle-{plugin,catalog}; do
+          # Preserve the version history of each publication when Gradle writes local metadata.
+          for module in dev.elide.gradle.plugin settings/dev.elide.settings.gradle.plugin pkgst/dev.elide.pkgst.gradle.plugin reporting/dev.elide.reporting.gradle.plugin cloud/cache/dev.elide.cloud.cache.gradle.plugin cloud/dev.elide.cloud.gradle.plugin tracing/dev.elide.tracing.gradle.plugin gradle/elide-gradle-{plugin,catalog}; do
             metadata="dev/elide/$module/maven-metadata.xml"
-            curl --fail --silent --show-error --retry 3 --create-dirs \
-              -o "build/elide-maven/$metadata" "https://maven.elide.dev/$metadata"
+            status=$(curl --silent --show-error --retry 3 --create-dirs --write-out '%{http_code}' \
+              -o "build/elide-maven/$metadata" "https://maven.elide.dev/$metadata")
+            case "$status:$module" in
+              200:*) ;;
+              404:pkgst/*|404:reporting/*|404:tracing/*|404:cloud/*) rm "build/elide-maven/$metadata" ;; # First publication.
+              *) echo "::error::Cannot load $metadata (HTTP $status)"; exit 1 ;;
+            esac
           done
       - name: "Sign locally and publish to Maven Central"
         shell: bash
