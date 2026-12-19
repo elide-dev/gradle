@@ -133,7 +133,8 @@ class RealNativeIntegrationFunctionalTest {
         assertNotNull(runtime, "Real Elide is required");
         Files.writeString(
                 directory.resolve("settings.gradle"),
-                "rootProject.name='classpath-invalidation'\n");
+                "rootProject.name='classpath-invalidation'\n"
+                        + "buildCache { local { directory = file('cache') } }\n");
         Files.writeString(
                 directory.resolve("build.gradle"),
                 """
@@ -207,7 +208,8 @@ class RealNativeIntegrationFunctionalTest {
                         .run(null, null, null, "-d", ambient.toString(), undeclared.toString()));
         Files.writeString(
                 directory.resolve("settings.gradle"),
-                "rootProject.name='persistent-ambient-classpath'\n");
+                "rootProject.name='persistent-ambient-classpath'\n"
+                        + "buildCache { local { directory = file('cache') } }\n");
         Path build = directory.resolve("build.gradle");
         Files.writeString(
                 build,
@@ -244,7 +246,8 @@ class RealNativeIntegrationFunctionalTest {
         String runtime = System.getenv("ELIDE_INTEGRATION_EXECUTABLE");
         assertNotNull(runtime, "Real Elide is required");
         Files.writeString(
-                directory.resolve("settings.gradle"), "rootProject.name='worker-recovery'\n");
+                directory.resolve("settings.gradle"), "rootProject.name='worker-recovery'\n"
+                        + "buildCache { local { directory = file('cache') } }\n");
         Files.writeString(
                 directory.resolve("build.gradle"),
                 """
