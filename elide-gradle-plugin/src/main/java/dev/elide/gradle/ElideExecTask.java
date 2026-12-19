@@ -81,8 +81,14 @@ public abstract class ElideExecTask extends DefaultTask {
         return execOperations;
     }
 
+    /** Builds the final argument list from task inputs before launching the runtime. */
+    protected List<String> executionArguments() {
+        return getElideArguments().get();
+    }
+
     @TaskAction
     public void executeElide() {
+        List<String> arguments = executionArguments();
         RedactionPolicy redactionPolicy = RedactionPolicy.create();
         BoundedOutputStream standardOutput = new BoundedOutputStream(redactionPolicy);
         BoundedOutputStream errorOutput = new BoundedOutputStream(redactionPolicy);
@@ -91,7 +97,7 @@ public abstract class ElideExecTask extends DefaultTask {
             result = getExecOperations().exec(spec -> {
                 var executable = getElideExecutable().get().getAsFile();
                 spec.executable(executable);
-                spec.args(getElideArguments().get());
+                spec.args(arguments);
                 spec.setWorkingDir(getWorkingDirectory().get().getAsFile());
                 spec.setStandardOutput(standardOutput);
                 spec.setErrorOutput(errorOutput);
@@ -132,13 +138,13 @@ public abstract class ElideExecTask extends DefaultTask {
     }
 
     /** Limits captured process output so a noisy failed command cannot exhaust the Gradle daemon. */
-    private static final class BoundedOutputStream extends OutputStream {
+    static final class BoundedOutputStream extends OutputStream {
         private final RedactionPolicy redactionPolicy;
         private final ByteArrayOutputStream delegate = new ByteArrayOutputStream(MAX_CAPTURE_STORAGE_BYTES);
         private boolean sawOutput;
         private boolean truncated;
 
-        private BoundedOutputStream(RedactionPolicy redactionPolicy) {
+        BoundedOutputStream(RedactionPolicy redactionPolicy) {
             this.redactionPolicy = redactionPolicy;
         }
 
@@ -174,7 +180,7 @@ public abstract class ElideExecTask extends DefaultTask {
             }
         }
 
-        private String content() {
+        String content() {
             if (!sawOutput) {
                 return "";
             }
@@ -231,7 +237,7 @@ public abstract class ElideExecTask extends DefaultTask {
     }
 
     /** Fixed-size capture-redaction metadata; unsafe environments withhold child output. */
-    private static final class RedactionPolicy {
+    static final class RedactionPolicy {
         private final boolean safe;
         private final List<RedactionValue> values;
 
@@ -240,7 +246,7 @@ public abstract class ElideExecTask extends DefaultTask {
             this.values = values;
         }
 
-        private static RedactionPolicy create() {
+        static RedactionPolicy create() {
             List<RedactionValue> values = new ArrayList<>();
             for (java.util.Map.Entry<String, String> variable : System.getenv().entrySet()) {
                 String value = variable.getValue();
@@ -264,7 +270,7 @@ public abstract class ElideExecTask extends DefaultTask {
             return safe;
         }
 
-        private String redact(String untrustedValue) {
+        String redact(String untrustedValue) {
             if (!safe) {
                 return "[redacted]";
             }

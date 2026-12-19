@@ -18,6 +18,15 @@ public abstract class ElideFormatSourcesTask extends DefaultTask {
     @Input
     public abstract Property<Boolean> getApplyChanges();
 
+    /** Display bounded unified diffs on request. */
+    @Input
+    @org.gradle.api.tasks.options.Option(option = "diff", description = "Preview formatting changes as a bounded unified diff.")
+    public abstract Property<Boolean> getShowDiff();
+
+    public ElideFormatSourcesTask() {
+        getShowDiff().convention(false);
+    }
+
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getFormattedDirectories();
@@ -37,6 +46,7 @@ public abstract class ElideFormatSourcesTask extends DefaultTask {
                 .getFiles()
                 .forEach(file -> allowed.add(file.toPath().toAbsolutePath().normalize()));
         List<String> changed = new ArrayList<>();
+        var diff = new ElideFormatDiff();
         for (var directory : getFormattedDirectories()) {
             Path staged = directory.toPath();
             if (!Files.isDirectory(staged)) continue;
@@ -48,6 +58,10 @@ public abstract class ElideFormatSourcesTask extends DefaultTask {
                         throw new GradleException("Unexpected formatter output: " + relative);
                     if (Files.mismatch(file, source) != -1) {
                         changed.add(relative.toString());
+                        if (getShowDiff().get()) {
+                            String preview = diff.preview(source, file, relative);
+                            if (!preview.isEmpty()) getLogger().lifecycle("{}", preview);
+                        }
                         if (getApplyChanges().get())
                             Files.copy(file, source, StandardCopyOption.REPLACE_EXISTING);
                     }

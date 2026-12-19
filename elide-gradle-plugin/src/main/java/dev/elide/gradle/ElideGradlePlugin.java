@@ -1,6 +1,7 @@
 package dev.elide.gradle;
 
 import org.gradle.api.Plugin;
+import org.gradle.api.InvalidUserCodeException;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.provider.Provider;
@@ -32,32 +33,43 @@ public class ElideGradlePlugin implements Plugin<Project> {
                 ELIDE_EXTENSION_NAME, ElideExtension.class, project, buildConfiguration);
         ElideRuntimeResolution resolution = ElideRuntimeResolver.resolve(project, extension, buildConfiguration);
         ElideFormatting.configure(project, resolution);
+        ElideTools.configure(project, resolution);
+        ElideTesting.configure(project);
+        ElideReportingPlugin.publish(project);
+        ElideJavadoc.configure(project);
         ElideDependencies.configure(project);
         resolution.preparationTask().configure(task -> task.usesService(buildConfiguration));
         Provider<Boolean> mavenInstallerEnabled = mavenInstallerEnabled(project, extension);
-        Provider<Boolean> installEnabled = extension.getEnableInstall()
+        Provider<Boolean> installEnabled = extension.doEnableInstall
                 .zip(mavenInstallerEnabled, (install, mavenInstaller) -> install || mavenInstaller);
-        TaskProvider<ElideExecTask> installTask = configureInstallTask(
+        TaskProvider<ElideInstall> installTask = configureInstallTask(
                 project, extension, resolution, installEnabled);
+        // A shared manifest can be selected by more than one project. Only one installer may mutate it at a time.
+        installTask.configure(task -> task.usesService(buildConfiguration));
 
+        // Read the project DSL once after the build script. Repositories and scan metadata need
+        // concrete policy values, and other plugins can realize compileJava before the DSL runs.
+        var compiler = enableJavaCompiler(project, extension);
         project.afterEvaluate(ignored -> {
             if (extension.getDependencyMode().get() == ElideDependencyMode.GRADLE
-                    && (extension.getEnableInstall().get() || mavenInstallerEnabled.get())) {
+                    && (extension.doEnableInstall.get() || mavenInstallerEnabled.get())) {
                 throw new org.gradle.api.GradleException("dependencyMode GRADLE requires install = false; declare JVM dependencies in Gradle and use its locking and verification.");
+            }
+            if (extension.getBuildScan().get()) {
+                ElideBuildScan.attach(project, extension, compiler);
             }
             if (mavenInstallerEnabled.get()) {
                 installMavenDepsSupport(project, extension);
             }
+            if (compiler.get()) {
+                project.getPluginManager().withPlugin(JAVA_PLUGIN_ID, java ->
+                        project.getTasks().withType(JavaCompile.class).configureEach(task -> {
+                            configureJavaCompileToUseElide(task, resolution, extension);
+                            addManagedPreparationDependency(task, resolution);
+                            task.dependsOn(installTask);
+                        }));
+            }
         });
-        project.getPluginManager().withPlugin(JAVA_PLUGIN_ID, ignored ->
-                project.getTasks().withType(JavaCompile.class).configureEach(task -> {
-                    if (!enableJavaCompiler(project, extension).get()) {
-                        return;
-                    }
-                    configureJavaCompileToUseElide(task, resolution, extension);
-                    addManagedPreparationDependency(task, resolution);
-                    task.dependsOn(installTask);
-                }));
     }
 
     private void configureJavaCompileToUseElide(JavaCompile task, ElideRuntimeResolution resolution, ElideExtension extension) {
@@ -72,7 +84,7 @@ public class ElideGradlePlugin implements Plugin<Project> {
         // keyed by the executable itself. Querying it unconditionally also made a version that
         // cannot be resolved fail compilation in modes that never provision it.
         task.getInputs().property("elide.runtimeVersion", resolution.source().map(selected ->
-                selected == ElideRuntimeSource.MANAGED ? extension.getRuntimeVersion().get() : ""));
+                selected == ElideRuntimeSource.MANAGED ? extension.getRuntime().getVersion() : ""));
         for (String name : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) {
             task.getInputs().property("elide.environment." + name,
                     task.getProject().getProviders().environmentVariable(name).orElse(""));
@@ -90,7 +102,20 @@ public class ElideGradlePlugin implements Plugin<Project> {
             return configured == null ? List.of() : List.copyOf(configured);
         }));
         options.getForkOptions().getJvmArgumentProviders().add(arguments);
-        task.doFirst(ignored -> {
+        task.doFirst(new LaunchCompiler(arguments));
+    }
+
+    // Gradle 7.4 and 7.5 cannot fingerprint Java lambdas used as task actions.
+    private static final class LaunchCompiler implements org.gradle.api.Action<Task> {
+        private final ElideCompilerArgumentProvider arguments;
+
+        LaunchCompiler(ElideCompilerArgumentProvider arguments) {
+            this.arguments = arguments;
+        }
+
+        @Override public void execute(Task current) {
+            var task = (JavaCompile) current;
+            var options = task.getOptions();
             arguments.getForwardedJvmArguments().finalizeValue();
             options.getForkOptions().setJvmArgs(List.of());
             // The executable override is execution machinery. Compiler identity is fingerprinted
@@ -102,7 +127,7 @@ public class ElideGradlePlugin implements Plugin<Project> {
             options.getForkOptions().setExecutable(new File(home, "bin/" +
                     (System.getProperty("os.name").toLowerCase().startsWith("windows")
                             ? "java.exe" : "java")).getAbsolutePath());
-        });
+        }
     }
 
     private static File compilerLauncherFile() {
@@ -116,26 +141,31 @@ public class ElideGradlePlugin implements Plugin<Project> {
         }
     }
 
-    private TaskProvider<ElideExecTask> configureInstallTask(
+    private TaskProvider<ElideInstall> configureInstallTask(
             Project project,
             ElideExtension extension,
             ElideRuntimeResolution resolution,
             Provider<Boolean> installEnabled) {
         return project.getTasks().register(
                 ElideTaskName.ELIDE_TASK_INSTALL,
-                ElideExecTask.class,
+                ElideInstall.class,
                 task -> {
                     task.setGroup("Elide");
                     task.setDescription("Runs `elide install` to prepare the project for compilation.");
                     task.getElideExecutable().set(resolution.executable());
                     task.getElideArguments().set(List.of("install"));
-                    task.getWorkingDirectory().set(project.getLayout().getProjectDirectory());
-                    task.getWorkingDirectoryPath().set(project.getProjectDir().getAbsolutePath());
                     task.getManifest().set(extension.getManifest());
-                    task.getDevRootInputs().from(project.fileTree(extension.getDevRoot())
-                            .exclude("dependencies/**", "elide.lock.bin"));
+                    var root = project.getLayout().dir(extension.getManifest().getAsFile().map(File::getParentFile));
+                    task.getWorkingDirectory().set(root);
+                    task.getWorkingDirectoryPath().set(root.map(dir -> dir.getAsFile().getAbsolutePath()));
+                    task.getDevRootInputs().from(project.fileTree(root)
+                            .include("**/*.pkl", "PklProject", "PklProject.deps.json", "pom.xml",
+                                    "package.json", "package-lock.json", "aube-lock.yaml", "pyproject.toml",
+                                    "requirements*.txt", ".dev/elide.lock*.bin")
+                            .exclude("**/.git/**", "**/build/**", "**/.gradle/**", "**/node_modules/**",
+                                    "**/.venv/**", "**/.dev/dependencies/**"));
                     task.getGeneratedDependencyRepository().set(extension.getDevRoot().dir("dependencies/m2"));
-                    task.onlyIf("Elide dependency installation is enabled", ignored -> installEnabled.get());
+                    task.onlyIf(ignored -> installEnabled.get());
                     addManagedPreparationDependency(task, resolution);
                 });
     }
@@ -145,27 +175,33 @@ public class ElideGradlePlugin implements Plugin<Project> {
     }
 
     private void installMavenDepsSupport(Project project, ElideExtension extension) {
-        project.getRepositories().maven(repository -> {
-            repository.setName("elide");
-            repository.setUrl(extension.resolveLocalDepsPath().toUri());
-            repository.metadataSources(sources -> {
-                sources.mavenPom();
-                sources.artifact();
+        try {
+            project.getRepositories().maven(repository -> {
+                repository.setName("elide");
+                repository.setUrl(extension.resolveLocalDepsPath().toUri());
+                repository.metadataSources(sources -> {
+                    sources.mavenPom();
+                    sources.artifact();
+                });
             });
-        });
+        } catch (InvalidUserCodeException error) {
+            throw new InvalidUserCodeException("Cannot register the Elide project-local Maven repository. "
+                    + "If settings forbid project repositories, set elide.maven = false and declare JVM "
+                    + "dependencies in Gradle, or disable strict repository mode.", error);
+        }
     }
 
     private Provider<Boolean> mavenInstallerEnabled(Project project, ElideExtension extension) {
-        Provider<Boolean> extensionEnabled = extension.getEnableInstall()
-                .zip(extension.getEnableMavenIntegration(), (install, maven) -> install && maven);
+        Provider<Boolean> extensionEnabled = extension.doEnableInstall
+                .zip(extension.doUseMavenIntegration, (install, maven) -> install && maven);
         return project.getProviders().gradleProperty("elide.builder.maven.install.enable")
                 .map(Boolean::parseBoolean)
                 .orElse(extensionEnabled);
     }
 
-    private Provider<Boolean> enableJavaCompiler(Project project, ElideExtension extension) {
+    static Provider<Boolean> enableJavaCompiler(Project project, ElideExtension extension) {
         return project.getProviders().gradleProperty("elide.builder.javac.enable")
                 .map(Boolean::parseBoolean)
-                .orElse(extension.getEnableJavaCompiler());
+                .orElse(extension.doEnableJavaCompiler);
     }
 }

@@ -36,8 +36,8 @@ public final class ElideRuntimeResolver {
         ElideVersionProbe versionProbe = versionProbe(project, buildConfiguration);
         Provider<ElideRuntimeSelection> selection = project.provider(() -> {
             ElideRuntimeMode mode = effectiveMode(extension);
-            java.util.Optional<Path> explicit = extension.getElideBin().isPresent()
-                    ? java.util.Optional.of(extension.getElideBin().get().getAsFile().toPath())
+            java.util.Optional<Path> explicit = extension.activeElideBin.isPresent()
+                    ? java.util.Optional.of(extension.activeElideBin.get().getAsFile().toPath())
                     : java.util.Optional.empty();
             return ElideRuntimeLocator.locate(
                     mode,
@@ -87,7 +87,7 @@ public final class ElideRuntimeResolver {
             Provider<ElideBuildConfiguration> buildConfiguration) {
         String configured;
         try {
-            configured = extension.getRuntimeVersion().getOrNull();
+            configured = extension.doRuntimeVersion.getOrNull();
         } catch (RuntimeException exception) {
             // Gradle wraps the failure in its own property-query exception, so the resolver's
             // own exception type is the cause rather than the thrown type. Anything else is an
@@ -95,8 +95,9 @@ public final class ElideRuntimeResolver {
             if (mode != ElideRuntimeMode.PATH || !causedByVersionResolution(exception)) {
                 throw exception;
             }
-            warnOnce(buildConfiguration, "Unable to resolve the configured Elide runtime version, so "
-                    + "the PATH runtime version check is skipped: " + exception.getMessage());
+            // A catalog alias is optional in PATH mode. Keep the reason visible under --info.
+            String reason = "PATH runtime version check skipped: " + exception.getMessage();
+            if (buildConfiguration.get().shouldReportOnce(reason)) LOGGER.info(reason);
             return null;
         }
         if (configured == null || configured.isBlank()) {
@@ -234,7 +235,6 @@ public final class ElideRuntimeResolver {
             task.getReleaseBaseUri().set(project.getProviders()
                     .systemProperty(TEST_RELEASE_BASE_URI_PROPERTY)
                     .orElse(DEFAULT_RELEASE_BASE_URI.toString()));
-            task.getOffline().set(project.getGradle().getStartParameter().isOffline());
             task.getRuntimeDirectory().set(project.getLayout().dir(runtimeDirectory));
         });
     }
@@ -245,7 +245,7 @@ public final class ElideRuntimeResolver {
     }
 
     private static String requireManagedVersion(ElideExtension extension) {
-        String version = extension.getRuntimeVersion().getOrNull();
+        String version = extension.doRuntimeVersion.getOrNull();
         if (version == null || version.isBlank()) {
             throw new GradleException("Elide " + effectiveMode(extension)
                     + " runtime requires a concrete version; configure elide.runtime.version "

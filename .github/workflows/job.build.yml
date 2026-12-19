@@ -42,14 +42,30 @@ jobs:
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: |
+            21
+            17
+      - name: "Setup: Javadoc renderer"
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.22.1"
+          package-manager-cache: false
       - name: "Setup: Gradle"
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: "Build: Projects"
         working-directory: .
-        run: ${{ matrix.gradle-command }} --stacktrace --info --no-daemon build compatibilityTest
+        run: ${{ matrix.gradle-command }} --stacktrace --info --no-daemon --warning-mode=fail --configuration-cache --configuration-cache-problems=fail build compatibilityTest javadocJar generateCatalogAsToml
+      - name: "Check: Documentation"
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/generate-dsl.py --check
+          python3 scripts/check-docs.py
+          python3 scripts/verify-snippets.py
+      - name: "Integration: Cloud loopback endpoints"
+        if: runner.os == 'Linux'
+        run: python3 scripts/verify-cloud.py --fixture-cli
       - name: "Check: Maven Central publication tasks"
         if: runner.os == 'Linux'
         run: ./gradlew --dry-run :elide-gradle-plugin:publishToMavenCentral :elide-gradle-catalog:publishToMavenCentral
@@ -57,8 +73,8 @@ jobs:
         id: elide
         uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
         with:
-          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/${{ matrix.asset }}"
-          version_tag: "1.7.0-rc.1"
+          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.2/${{ matrix.asset }}"
+          version_tag: "1.7.0-rc.2"
           telemetry: "false"
       - name: "Integration: Native workers, caches, and formatters"
         env:
@@ -67,6 +83,27 @@ jobs:
       - name: "Integration: Real Elide install, compile, and run"
         working-directory: .
         run: ${{ matrix.gradle-command }} --stacktrace --info --no-daemon realRuntimeSmoke --project-prop=elide.runtime.mode=MANAGED
+      - name: "Integration: Single-run TAP, coverage, findings and build progress"
+        if: runner.os == 'Linux'
+        env:
+          ELIDE_INTEGRATION_EXECUTABLE: ${{ steps.elide.outputs.path }}
+        run: python3 scripts/verify-embedded-reports.py --baseline
+      - name: "Integration: Kotlin DSL web example and configuration cache reuse"
+        if: runner.os == 'Linux'
+        run: |
+          flags=(-p example-polyglot -Dorg.gradle.unsafe.isolated-projects=true --configuration-cache --configuration-cache-problems=fail --build-cache --warning-mode=fail)
+          ./gradlew "${flags[@]}" build elideTargets elideSiteZip
+          ./gradlew "${flags[@]}" build elideTargets elideSiteZip | tee "$RUNNER_TEMP/elide-web.log"
+          grep -Fiq 'configuration cache entry reused' "$RUNNER_TEMP/elide-web.log"
+      - name: "Integration: Native Elide project tasks and artifact consumers"
+        if: runner.os == 'Linux'
+        run: |
+          flags=(-p example-interop -Dorg.gradle.unsafe.isolated-projects=true --configuration-cache --configuration-cache-problems=fail --build-cache --warning-mode=fail)
+          ./gradlew "${flags[@]}" elideProjectTasksTools --target=greet
+          ./gradlew "${flags[@]}" stageGreeting
+          ./gradlew "${flags[@]}" stageGreeting | tee "$RUNNER_TEMP/elide-project.log"
+          grep -Fiq 'configuration cache entry reused' "$RUNNER_TEMP/elide-project.log"
+          grep -Fxq 'Hello from Elide!' example-interop/build/greeting/message.txt
       - name: "Reports: Integration results"
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -160,27 +197,27 @@ jobs:
         run: |
           java -version
           "$JAVA17_HOME/bin/java" -version
-          gradle -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --no-daemon -q javaToolchains
+          ./gradlew -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --no-daemon -q javaToolchains
       - name: "Build: Java 17 baseline"
         working-directory: .
-        run: gradle -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --stacktrace --info --no-daemon build compatibilityTest
+        run: ./gradlew -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --stacktrace --info --no-daemon --warning-mode=fail test validatePlugins
       - name: "Setup: Elide"
         id: elide
         uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b
         with:
-          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.1/elide.linux-amd64.tgz"
-          version_tag: "1.7.0-rc.1"
+          custom_url: "https://github.com/elide-dev/elide/releases/download/v1.7.0-rc.2/elide.linux-amd64.tgz"
+          version_tag: "1.7.0-rc.2"
           telemetry: "false"
       - name: "Integration: Native workers, caches, and formatters"
         env:
           ELIDE_INTEGRATION_EXECUTABLE: ${{ steps.elide.outputs.path }}
-        run: gradle -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --stacktrace --no-daemon realNativeIntegrationTest
+        run: ./gradlew -Dorg.gradle.java.installations.paths="$JAVA17_HOME" --stacktrace --no-daemon realNativeIntegrationTest
       - name: "Build: Current consumer pair"
         working-directory: .
         run: |
           java -version
           printf 'Current JAVA_HOME: %s\n' "$JAVA_HOME"
-          gradle -Dorg.gradle.java.installations.paths="$JAVA_HOME" --stacktrace --info --no-daemon \
+          ./gradlew -Dorg.gradle.java.installations.paths="$JAVA_HOME" --stacktrace --info --no-daemon \
             currentToolchainConsumerTest \
             -Pelide.currentToolchain.java=${{ matrix.java }} \
             -Pelide.currentToolchain.gradle=${{ matrix.gradle-version }}

@@ -2,12 +2,37 @@ import com.vanniktech.maven.publish.GradlePublishPlugin
 
 plugins {
     `java-gradle-plugin`
+    alias(libs.plugins.elideDoclet)
     alias(libs.plugins.plugin.publish)
     alias(libs.plugins.maven.publish)
 }
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(17))
+}
+
+// The doclet requires JDK 21. Keep the plugin and the consumer matrix on Java 17.
+val docsTool = javaToolchains.javadocToolFor { languageVersion.set(JavaLanguageVersion.of(21)) }
+val docsRenderer = providers.environmentVariable("APIDOCS_JS_RUNTIME").orElse(
+    providers.exec { commandLine("node", "-p", "process.execPath") }.standardOutput.asText.map { it.trim() }
+)
+tasks.named<Javadoc>("javadoc") {
+    javadocTool.set(docsTool)
+    val renderer = file(docsRenderer.get())
+    inputs.file(renderer).withPropertyName("renderer").withPathSensitivity(PathSensitivity.NONE)
+    (options as StandardJavadocDocletOptions).apply {
+        addStringOption("-js-runtime", renderer.absolutePath)
+        addBooleanOption("Werror", true)
+    }
+}
+
+tasks.validatePlugins {
+    enableStricterValidation.set(true)
+    failOnWarning.set(true)
+}
+
+tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgs.addAll(listOf("-Xlint:deprecation", "-Werror"))
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -26,7 +51,7 @@ version = findProperty("version")?.toString() ?: error(
 publishing {
     repositories {
         maven {
-            url = uri(rootProject.layout.buildDirectory.dir("elide-maven"))
+            url = uri(layout.settingsDirectory.dir("build/elide-maven"))
         }
     }
 }
@@ -64,9 +89,10 @@ mavenPublishing {
 
 dependencies {
     // Archive entry inspection before extraction. Every supported Gradle bundles commons-compress in
-    // its own distribution (1.21 on the 7.6.4 consumer floor), and that copy may win the classloader
+    // its own distribution (1.21 on the 7.4.2 consumer floor), and that copy may win the classloader
     // at runtime, so keep usage within the 1.21 API surface.
     implementation(libs.commons.compress)
+    implementation("com.google.code.gson:gson:2.11.0")
     testImplementation(gradleTestKit())
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -112,6 +138,51 @@ gradlePlugin {
         // Published descriptors otherwise report UNDECLARED, despite configuration-cache reuse
         // being asserted by the functional suites. No Kotlin DSL accessor is generated for this
         // nested extension, so configure it by type.
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideCloudCache") {
+        id = "dev.elide.cloud.cache"
+        displayName = "Elide Cloud Cache"
+        implementationClass = "dev.elide.gradle.ElideCloudCachePlugin"
+        description = "Use the private Elide Cloud build cache"
+        tags.set(listOf("elide", "cloud", "cache"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideCloud") {
+        id = "dev.elide.cloud"
+        displayName = "Elide Cloud Publishing"
+        implementationClass = "dev.elide.gradle.ElideCloudPlugin"
+        description = "Publish selected artifacts and Maven releases through Elide Cloud"
+        tags.set(listOf("elide", "cloud", "publishing"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideTracing") {
+        id = "dev.elide.tracing"
+        displayName = "Elide Build Tracing"
+        implementationClass = "dev.elide.gradle.ElideTracingPlugin"
+        description = "Export build and task spans to an explicitly configured OTLP collector"
+        tags.set(listOf("elide", "tracing", "opentelemetry", "otlp"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elideReporting") {
+        id = "dev.elide.reporting"
+        displayName = "Elide Report Aggregation"
+        implementationClass = "dev.elide.gradle.ElideReportingPlugin"
+        description = "Aggregate Elide verification reports across participating Gradle projects"
+        tags.set(listOf("elide", "reporting", "verification", "sarif"))
+        declareConfigurationCacheSupport()
+    }
+
+    plugins.create("elidePkgSt") {
+        id = "dev.elide.pkgst"
+        displayName = "Elide pkg.st Settings Plugin"
+        implementationClass = "dev.elide.gradle.PkgStPlugin"
+        description = "Route Gradle Plugin Portal and Maven Central resolution through pkg.st"
+        tags.set(listOf("elide", "settings", "repositories", "mirror", "maven"))
         declareConfigurationCacheSupport()
     }
 
@@ -164,6 +235,8 @@ configurations[realRuntimeSmokeSourceSet.runtimeOnlyConfigurationName]
 
 dependencies {
     add(functionalTest.implementationConfigurationName, gradleTestKit())
+    // The mixed-suite TestKit fixture compiles Java against our local JUnit jars, including compile-only annotations.
+    add(functionalTest.runtimeOnlyConfigurationName, "org.apiguardian:apiguardian-api:1.1.2")
     add(compatibilityTest.implementationConfigurationName, gradleTestKit())
     add(currentToolchainTest.implementationConfigurationName, gradleTestKit())
     add(realRuntimeSmokeSourceSet.implementationConfigurationName, gradleTestKit())
@@ -173,6 +246,27 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     testClassesDirs = functionalTest.output.classesDirs
     classpath = functionalTest.runtimeClasspath
     exclude("**/RealNativeIntegrationFunctionalTest*")
+}
+
+val consumerGradle = providers.gradleProperty("elide.consumerGradle")
+tasks.register<Test>("consumerMatrixTest") {
+    group = "verification"
+    description = "Tests the Gradle versions selected with -Pelide.consumerGradle=7.4.2,8.13,..."
+    testClassesDirs = compatibilityTest.output.classesDirs + functionalTest.output.classesDirs
+    classpath = compatibilityTest.runtimeClasspath
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(17)) })
+    consumerGradle.orNull?.let { systemProperty("elide.consumerGradle", it) }
+    filter {
+        includeTestsMatching("*ConsumerCompatibilityTest.appliesThePluginAndCompilesJavaWithEachSupportedGradleVersion*")
+        includeTestsMatching("*PkgStConsumerTest")
+        includeTestsMatching("*CompilationCacheFunctionalTest")
+        includeTestsMatching("*ElideTapFunctionalTest.singleExecutionAndNativeReports*")
+        includeTestsMatching("*ElideReportingFunctionalTest.selectsOnlyRequestedVerificationVariants*")
+        includeTestsMatching("*NamedTargetFunctionalTest.listsTargetsWithoutRealizingThem*")
+        includeTestsMatching("*ElideProjectFunctionalTest.addressesDynamicAndExplicitProjectTargets*")
+        includeTestsMatching("*ElideEmbeddedReportFunctionalTest.providerSelectsOneProducerAndCachesOnlyOptedInPortableReports*")
+        includeTestsMatching("*ElideCloudFunctionalTest.restoresChecksummedCacheAndRespectsOfflineAndReadOnly*")
+    }
 }
 
 val nativeExecutable = providers.environmentVariable("ELIDE_INTEGRATION_EXECUTABLE")
@@ -188,12 +282,13 @@ tasks.register<Test>("realNativeIntegrationTest") {
     // Always execute external-runtime checks; an earlier skip/cache hit must not mask missing Elide.
     outputs.upToDateWhen { false }
     outputs.doNotCacheIf("Verifies the installed native runtime") { true }
+    consumerGradle.orNull?.let { systemProperty("elide.consumerGradle", it) }
+    val executable = nativeExecutable.orNull
     doFirst {
-        val executable = nativeExecutable.orNull
-        check(!executable.isNullOrBlank() && file(executable).isFile) {
+        check(!executable.isNullOrBlank() && File(executable).isFile) {
             "realNativeIntegrationTest requires ELIDE_INTEGRATION_EXECUTABLE pointing to an Elide binary"
         }
-        environment("ELIDE_INTEGRATION_EXECUTABLE", executable!!)
+        environment("ELIDE_INTEGRATION_EXECUTABLE", executable)
     }
 }
 
@@ -227,8 +322,9 @@ val currentToolchainConsumerTest = tasks.register<Test>("currentToolchainConsume
     inputs.property("elide.currentToolchain.gradle", currentToolchainGradle)
     systemProperty("elide.currentToolchain.java", currentToolchainJava)
     systemProperty("elide.currentToolchain.gradle", currentToolchainGradle)
+    val supportedPair = currentToolchainPairs[currentToolchainJava] == currentToolchainGradle
     doFirst {
-        check(currentToolchainPairs[currentToolchainJava] == currentToolchainGradle) {
+        check(supportedPair) {
             "currentToolchainConsumerTest requires one of " +
                     "-Pelide.currentToolchain.java=24 -Pelide.currentToolchain.gradle=8.14.5 or " +
                     "-Pelide.currentToolchain.java=26 -Pelide.currentToolchain.gradle=9.7.1"
@@ -250,16 +346,19 @@ val realRuntimeSmoke = tasks.register<Test>("realRuntimeSmoke") {
     inputs.property("elide.runtime.mode", requestedSmokeRuntimeMode)
     systemProperty("elide.runtime.mode", requestedSmokeRuntimeMode.get())
     systemProperty("elide.runtime.version", elideVersion)
-    val exampleDirectory = rootProject.layout.projectDirectory.dir("example-project")
+    val exampleDirectory = layout.settingsDirectory.dir("example-project")
     inputs.files(exampleDirectory.file("build.gradle.kts"), exampleDirectory.file("gradle.properties"))
     inputs.dir(exampleDirectory.dir("src"))
     systemProperty("elide.example.directory", exampleDirectory.asFile.absolutePath)
+    val managedMode = requestedSmokeRuntimeMode.get() == "MANAGED"
+    val versionUnderTest = elideVersion
+    val verifiedVersion = managedSmokeRuntimeVersion
     doFirst {
-        check(requestedSmokeRuntimeMode.get() == "MANAGED") {
+        check(managedMode) {
             "realRuntimeSmoke requires -Pelide.runtime.mode=MANAGED"
         }
-        check(elideVersion == managedSmokeRuntimeVersion) {
-            "realRuntimeSmoke verifies the pinned managed runtime $managedSmokeRuntimeVersion"
+        check(versionUnderTest == verifiedVersion) {
+            "realRuntimeSmoke verifies the pinned managed runtime $verifiedVersion"
         }
     }
 }

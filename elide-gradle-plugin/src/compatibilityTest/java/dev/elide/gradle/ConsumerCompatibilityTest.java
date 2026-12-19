@@ -5,7 +5,7 @@ import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.File;
 import java.io.IOException;
@@ -23,7 +23,7 @@ class ConsumerCompatibilityTest {
     Path temporaryDirectory;
 
     @ParameterizedTest(name = "Gradle {0}")
-    @ValueSource(strings = {"7.6.4", "8.14.5", "9.7.1"})
+    @MethodSource("dev.elide.gradle.GradleConsumers#versions")
     void appliesThePluginAndCompilesJavaWithEachSupportedGradleVersion(String gradleVersion) throws IOException {
         Path projectDirectory = temporaryDirectory.resolve("gradle-" + gradleVersion);
         Path invocationDirectory = projectDirectory.resolve("elide-invocations");
@@ -37,7 +37,8 @@ class ConsumerCompatibilityTest {
                 .withProjectDir(projectDirectory.toFile())
                 .withTestKitDir(projectDirectory.resolve("test-kit").toFile())
                 .withEnvironment(isolatedEnvironment(projectDirectory, fixtureClassPath, invocationDirectory))
-                .withArguments("help", "compileJava", "--stacktrace")
+                .withArguments("help", "compileJava", "--stacktrace", "--warning-mode=fail",
+                        "--configuration-cache", "--configuration-cache-problems=fail")
                 .build();
 
         assertTrue(result.getOutput().contains("BUILD SUCCESSFUL"), result.getOutput());
@@ -60,7 +61,8 @@ class ConsumerCompatibilityTest {
                 .withProjectDir(projectDirectory.toFile())
                 .withTestKitDir(projectDirectory.resolve("test-kit").toFile())
                 .withEnvironment(isolatedEnvironment(projectDirectory, fixtureClassPath, invocationDirectory))
-                .withArguments("help", "compileJava", "--stacktrace")
+                .withArguments("help", "compileJava", "--stacktrace", "--warning-mode=fail",
+                        "--configuration-cache", "--configuration-cache-problems=fail")
                 .build();
 
         assertTrue(result.getOutput().contains("BUILD SUCCESSFUL"), result.getOutput());

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,7 +18,7 @@ class CompilationCacheFunctionalTest {
     private String gradleVersion;
 
     @ParameterizedTest
-    @ValueSource(strings = {"7.6.4", "8.14.5", "9.7.1"})
+    @MethodSource("dev.elide.gradle.GradleConsumers#versions")
     @DisabledOnOs(OS.WINDOWS)
     void restoresCompiledClassesFromCacheAndInvalidatesChangedCompiler(String version)
             throws Exception {
@@ -82,8 +82,8 @@ class CompilationCacheFunctionalTest {
                         .withArguments(
                                 "compileJava",
                                 "--build-cache",
-                                "--configuration-cache",
-                                "--stacktrace")
+                                "--configuration-cache", "--no-watch-fs",
+                                "--configuration-cache-problems=fail", "--warning-mode=fail", "--stacktrace")
                         .build()
                         .task(":compileJava")
                         .getOutcome());
@@ -94,7 +94,8 @@ class CompilationCacheFunctionalTest {
                         .contains("Unrelated.java"),
                 "An independent source should not be recompiled after a method-body change");
         Files.writeString(compiler, Files.readString(compiler) + "# changed compiler\n");
-        assertEquals(TaskOutcome.SUCCESS, run("compileJava").task(":compileJava").getOutcome());
+        var changed = run("compileJava", "--info");
+        assertEquals(TaskOutcome.SUCCESS, changed.task(":compileJava").getOutcome(), changed.getOutput());
         Files.delete(source);
         run("compileJava");
         assertFalse(Files.exists(directory.resolve("build/classes/java/main/Example.class")));
@@ -102,8 +103,10 @@ class CompilationCacheFunctionalTest {
 
     private org.gradle.testkit.runner.BuildResult run(String... tasks) {
         java.util.List<String> arguments = new java.util.ArrayList<>(java.util.List.of(tasks));
-        arguments.addAll(
-                java.util.List.of("--build-cache", "--configuration-cache", "--stacktrace"));
+        // Force a fresh snapshot of out-of-band edits between rapid TestKit invocations. The assertion
+        // measures task input fingerprinting independently of asynchronous file-system event delivery.
+        arguments.addAll(java.util.List.of("--build-cache", "--configuration-cache", "--no-watch-fs",
+                "--configuration-cache-problems=fail", "--warning-mode=fail", "--stacktrace"));
         return GradleRunner.create()
                 .withGradleVersion(gradleVersion)
                 .withPluginClasspath()

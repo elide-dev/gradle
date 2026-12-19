@@ -8,10 +8,50 @@ release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- Package standalone JVM libraries and embedded Rote indexes with the generated `jvmJar` DSL.
+- Show effective policies and report paths in `elideDoctor`. Respect compiler opt-outs when tasks are
+  realized early and use bare `--bail` to stop JUnit on the first failure under RC1.
+- Opt into OTLP operation spans for commands, Cloud cache requests and Maven publication, and add
+  a trusted upstream trace link to an existing build scan.
+
+- Add optional Elide Cloud remote caching with Keris or short-lived leases, verified artifact transfers,
+  resumable uploads, hosted Maven nomination and promotion, and a Cloud destination for OTLP traces.
+- Select embedded Elide reports per suite, analysis or build and assemble an offline index from task providers.
+  The [new options](docs/embedded-reports.md) require runtime support for `--reports` and `--reports-dir`.
+- Address Elide builds and workspace tasks from Gradle. Include multiple projects, import task names for
+  IDEs, inspect native plans and pass target options or subprocess arguments. Export project information,
+  Markdown advice, Maven POMs and IntelliJ models.
+- Register named build, bundle, site, test, Python and uv tasks. Inspect them with `elideTargets --json`.
+  Stage bundle changes, track declared imports and provide reproducible archives and local site previews.
+- Trace selected task timings and cache outcomes with the optional `dev.elide.tracing` OTLP settings plugin.
+- Compare SARIF against native RC1 output, show unified formatting diffs and enforce optional branch coverage
+  and per-engine measurement presence. Preserve duplicate test labels in JUnit XML.
+- Route public plugin and Maven repositories through pkg.st with `dev.elide.pkgst` or the settings plugin.
+- Configure Elide build targets, JavaScript and TypeScript bundles, static sites, Python scripts and uv from
+  Kotlin or Groovy. The web and Python examples work without a project manifest.
+- Collect checks once, export HTML, Markdown and SARIF, then verify with baselines and severity thresholds.
+  Add source-set JVM checks, staged web and Python formatting, diff previews and explicit fix tasks.
+- Integrate TAP suites with JUnit XML and Gradle test reports. Aggregate verification artifacts with
+  `dev.elide.reporting`. Require complete coverage data for line reports and thresholds.
+- Add `elideJavadoc`, Elide Doclet catalog aliases, dependency comparison, SBOM and model exports,
+  explicit development commands and optional build scan metadata.
+- Add a published-consumer smoke test, generated DSL checks and an incremental build benchmark harness.
+
+### Fixed
+
+- Request coverage on the `test` command so Elide 1.7.0-rc.1 records JavaScript measurements.
+- Re-evaluate offline mode when executing tasks after configuration cache reuse on Gradle 7.4 and 7.5.
+
 ### Changed
 
+- Build the plugin reference with Elide Doclet 0.8.0, JDK 21 and a JavaScript renderer. Keep Java 17 bytecode.
+- Exercise consumers down to Gradle 7.4.2. Use portable reports on versions without Gradle's newer reporting APIs.
+- Select installation roots by manifest, add ecosystem and lock controls and refuse required installs offline.
+
 - Resolve Elide plugins and the catalog directly from `maven.elide.dev` and public dependencies through pkg.st.
-- Stage signed Elide Maven publications and validate both plugin IDs before publishing to the Gradle Plugin Portal.
+- Stage signed Elide Maven publications and validate all declared plugin IDs before publishing to the Gradle Plugin Portal.
 - Report Maven Central upload failures as release warnings. GitHub publication and artifact signing remain required.
 
 ## [1.2.0] - 2026-12-17

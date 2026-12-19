@@ -255,6 +255,29 @@ class ManagedRuntimeFunctionalTest {
     }
 
     @Test
+    void offlineReplayNeverRepairsMissingRuntimeOverTheNetwork() throws Exception {
+        var platform = currentPlatform();
+        var project = temporaryDirectory.resolve("offline-replay");
+        var home = temporaryDirectory.resolve("offline-replay-home");
+        var log = temporaryDirectory.resolve("offline-replay.log");
+        var archive = fixtureArchive(platform, log);
+        try (var server = FixtureServer.start(VERSION, platform.assetName(), archive, sha256(archive))) {
+            writeProject(project, home, platform, log);
+            var runner = runner(project, home).withGradleVersion("7.4.2");
+            var args = new java.util.ArrayList<>(List.of("--gradle-user-home", home.toString(), "prepareElideRuntime",
+                    releaseBaseUriArgument(server), "--configuration-cache", "--configuration-cache-problems=fail",
+                    "--warning-mode=fail", "--max-workers=2"));
+            runner.withArguments(args).build();
+            Files.delete(runtimeDirectory(home, platform).resolve("bin").resolve(platform.executableName()));
+            args.add("--offline");
+            var failure = runner.withArguments(args).buildAndFail();
+            assertTrue(failure.getOutput().contains("Reusing configuration cache"), failure.getOutput());
+            assertTrue(failure.getOutput().contains("is not cached at"), failure.getOutput());
+            assertEquals(2, server.requests().size());
+        }
+    }
+
+    @Test
     void offlineModeUsesACompletedCacheEntryWithoutSendingARequest() throws Exception {
         FixturePlatform platform = currentPlatform();
         Path projectDirectory = temporaryDirectory.resolve("offline-hit-project");

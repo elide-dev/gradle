@@ -27,7 +27,7 @@ import java.util.zip.GZIPInputStream;
  * the archive first.
  *
  * <p>Only the commons-compress API present in 1.21 is used, because Gradle bundles its own copy
- * (1.21 on the Gradle 7.6.4 consumer floor) which may take precedence at runtime.
+ * (1.21 on the Gradle 7.4.2 consumer floor) which may take precedence at runtime.
  */
 final class ElideArchiveInspector {
     private static final long UNIX_FILE_TYPE_MASK = 0xF000L;
@@ -55,6 +55,7 @@ final class ElideArchiveInspector {
         }
     }
 
+    @SuppressWarnings("deprecation") // Commons Compress 1.21 lacks the newer typed replacement.
     private static Map<String, String> inspectTar(Path archive) throws IOException {
         Map<String, String> aliases = new HashMap<>();
         try (InputStream fileInput = Files.newInputStream(archive);
@@ -105,6 +106,7 @@ final class ElideArchiveInspector {
      * archive with benign central-directory names and hostile local-header names would otherwise
      * pass inspection and still be extracted.
      */
+    @SuppressWarnings("deprecation") // Compatible with Gradle 7 bundled Commons Compress.
     private static void inspectZip(Path archive) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
             Enumeration<ZipArchiveEntry> entries = zip.getEntries();

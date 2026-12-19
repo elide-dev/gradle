@@ -35,7 +35,7 @@ public abstract class ElideDependencyReportTask extends DefaultTask {
         }
 
         @InputFile
-        @PathSensitive(PathSensitivity.NONE)
+        @PathSensitive(PathSensitivity.NAME_ONLY)
         public File getFile() {
             return file;
         }
