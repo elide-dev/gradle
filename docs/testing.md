@@ -94,7 +94,7 @@ ELIDE_INTEGRATION_EXECUTABLE=/path/to/elide python3 scripts/verify-embedded-repo
 
 The smoke test uses a disposable project and checks the machine streams, single test execution, selected
 reports, relocated index, configuration cache reuse and explicit suppression. It checks native JUnit XML,
-LCOV and SARIF against a known passing test, measured module and clean analysis. Use `--baseline` on RC1 to
+LCOV and SARIF against a known passing test, measured module and clean analysis. Use `--baseline` on RC1 and RC2 to
 exercise the same workloads without sending report flags. The Linux integration job runs this baseline.
 Qualifying embedded reports requires running the candidate without `--baseline`.
 
@@ -108,7 +108,9 @@ ELIDE_INTEGRATION_EXECUTABLE=/path/to/elide ./gradlew --max-workers=2 realNative
 On PowerShell, set `$env:ELIDE_INTEGRATION_EXECUTABLE = (Get-Command elide).Source` before running
 `./gradlew.bat realNativeIntegrationTest`. The task requires a real executable and always reruns.
 Its nested builds exercise both local and HTTP caches. The [CI workflow](../.github/workflows/job.build.yml)
-selects Elide `1.7.0-rc.1` on Linux, macOS and Windows. The Linux `1.6.0-rc.2` job skips features that
+selects Elide `1.7.0-rc.2` on Linux, macOS and Windows. This tests the candidate without raising the
+default minimum for PATH selection. The managed smoke continues to test the pinned RC1 runtime.
+The Linux `1.6.0-rc.2` job skips features that
 need 1.7, including live TAP metadata, unified checks, build events, entry-file bundling and static sites.
 
 The [project example](projects.md) exercises graph discovery and a Gradle artifact consumer under
@@ -142,8 +144,9 @@ smoke test covers the released features only.
 The Python smoke uses an already prepared [Python and uv](python.md) installation. Build the plugin
 and warm the Python formatter first. The script generates a local wheel, verifies hashed requirements,
 offline sync, environment checks, freeze, script execution, staged formatting, explicit application and
-configuration cache reuse. This workflow was exercised with a Python-enabled nightly. The standard
-macOS `1.7.0-rc.1` archive lacks the required components.
+configuration cache reuse. On macOS arm64 the RC2 Python component needs the base runtime libraries.
+Warm Ruff before going offline by running `elide format` on a disposable Python file with the same
+installation. RC2 selected Ruff 0.17.6 in the qualification run. An empty offline cache cannot resolve it.
 
 ## What the tests cover
 

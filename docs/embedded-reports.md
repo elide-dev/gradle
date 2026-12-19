@@ -2,7 +2,8 @@
 
 Use one invocation for Gradle's machine-readable results and Elide's own HTML or interchange files.
 This development feature requires Elide support for `--reports` and `--reports-dir` on the selected command.
-The pinned Elide `1.7.0-rc.1` lacks these flags. Leave the selection unset on RC1. The plugin tests use a
+Neither the pinned Elide `1.7.0-rc.1` nor `1.7.0-rc.2+f309c39e` supports the flags.
+Leave the selection unset on both releases, including when you want no embedded reports. The plugin tests use a
 fixture until a compatible runtime is available for [qualification](testing.md#embedded-report-smoke-test).
 
 ## Try one task

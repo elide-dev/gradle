@@ -1,4 +1,4 @@
-"""Exercise embedded Elide reports, or just the RC1 machine streams with --baseline."""
+"""Exercise embedded Elide reports, or just the portable machine streams with --baseline."""
 
 import argparse
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--baseline", action="store_true", help="omit the runtime report flags for RC1")
+parser.add_argument("--baseline", action="store_true", help="omit the runtime report flags")
 baseline = parser.parse_args().baseline
 root = Path(__file__).resolve().parents[1]
 if not os.environ.get("ELIDE_INTEGRATION_EXECUTABLE"):
@@ -74,7 +74,7 @@ def run(project, count, suppress=False):
         if baseline:
             raise SystemExit("Elide baseline failed. See the Gradle output above.")
         raise SystemExit("Embedded report smoke test failed. The runtime must support --reports and "
-                         "--reports-dir. Use --baseline to check the existing streams on RC1.")
+                         "--reports-dir. Use --baseline to check the portable streams on RC1 or RC2.")
     if count == 2:
         assert "Configuration cache entry reused" in result.stdout
     assert (project / "runs.txt").read_text() == "run\n" * count, "Expected exactly one test execution per build"
@@ -149,4 +149,4 @@ with tempfile.TemporaryDirectory() as directory:
     if not baseline:
         verify_bundle(project / "build/reports/elide", project / "offline copy")
         run(project, 3, suppress=True)
-    print("RC1 baseline passed" if baseline else "Embedded report smoke test passed")
+    print("Portable report baseline passed" if baseline else "Embedded report smoke test passed")

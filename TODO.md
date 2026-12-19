@@ -6,7 +6,7 @@ including wider testing of features that already work. Keep private tracking lin
 
 | Priority | Next milestone | Evidence needed |
 | --- | --- | --- |
-| P0 | Qualify the next runtime candidate before releasing | E1 and E2, configuration cache reuse, no warnings, full CI results |
+| P0 | Qualify embedded reports before releasing | E1 and E2, configuration cache reuse, no warnings, full CI results |
 | P1 | Finish verification and report interoperability | Mixed-engine coverage, cancellation and fail-fast tests, native report comparisons |
 | P2 | Extend Gradle-owned builds and compatibility | Python packaging, Pkl interoperability, multi-platform tests and benchmarks |
 | P3 | Optional Elide Cloud integrations | Keris, remote cache, Maven and artifact services, finer-grained tracing |
@@ -90,10 +90,11 @@ including wider testing of features that already work. Keep private tracking lin
   and test outputs and exercise failure handling with `--continue`.
 - [x] **T4a · Enforce coverage completeness.** Check source digests, incomplete measurements, missing
   TAP engines and empty counters. Add branch thresholds and retain raw JSON, LCOV and HTML on failure.
-- [ ] **T3b · Recheck RC1 CLI regressions.** Filed runtime bugs for JUnit numeric bail, coverage
-  flag ordering and incomplete JVM coverage. Compare both flag spellings and verify cancellation on RC2.
-- [ ] **T4b · Qualify native coverage on RC2.** RC1 can return incomplete mixed JVM and JS coverage even with
-  rows for both engines. Verify complete native data and compare the embedded reports in E2.
+- [x] **T3b · Recheck RC1 CLI regressions.** On RC2 both `--bail` and `--bail=1` cancelled the next
+  JUnit method. Both placements of `--coverage` measured the same JavaScript sources.
+- [x] **T4b · Qualify native coverage on RC2.** Mixed JVM and JS coverage returned a complete version 1
+  document. Gradle produced LCOV for both engines and JUnit XML for both tests on cache replay.
+  Comparing those results against embedded reports still depends on E2.
 - [x] **H2 · File the feature documentation follow-up.** Filed in `elide-dev/runtime` with `documentation`.
 - [ ] **H3 · Verify the published feature guides.** Supply the final version, example commands, expected
   reports and repository links. Check live pages after release.
@@ -129,8 +130,12 @@ including wider testing of features that already work. Keep private tracking lin
 
 ## Release gate · Elide 1.7.0 RC2 and embedded reports
 
-- [ ] **E1 · Verify RC2 binaries before upgrading the pin.** Inventory actual commands, schema versions and report
-  locations for tests, coverage, checks, build and benchmarks. Keep RC1 working through the portable readers.
+- [x] **E1a · Exercise the RC2 macOS arm64 release.** Verified archive digests, managed and offline builds,
+  isolated examples, project tasks, Python and uv, TAP, coverage, analysis and build progress. The Android
+  fixture follows the active tree named by `latest.tree` on RC2 and the fixed manifest path on RC1.
+  All 54 native checks passed on Java 17, including 26 HTTP cache cases across 13 Gradle versions.
+- [ ] **E1 · Review platform results before upgrading the default.** Native CI selects RC2. Managed
+  provisioning and PATH defaults still select RC1. Check the Linux and Windows lanes before changing them.
 - [x] **E2a · Implement [embedded report selection](docs/embedded-reports.md).** Request formats per test,
   analysis and build with `--reports` and `--reports-dir`. Verify the
   single invocation, failure behavior, coverage and portable outputs using fixtures. Keep RC1 defaults.
@@ -139,6 +144,7 @@ including wider testing of features that already work. Keep private tracking lin
 - [x] **E2c · Exercise the candidate smoke test.** Verify RC1 machine streams in baseline mode. With simulated
   native reports, check format contents, concurrent suites, offline links, and local and HTTP cache relocation.
 - [ ] **E2 · Qualify embedded reports before release.** Run the [candidate smoke test](docs/testing.md#embedded-report-smoke-test).
+  RC2 rejects `--reports`, `--reports-dir` and `--report`. Retry with the first supporting CLI.
   Open restored reports offline with networking disabled, check links and compare counts with TAP, XML, LCOV
   and SARIF. Verify partial and failed runs, cancellation and concurrent suites with the candidate binary.
 - [ ] **E3 · Extend the integration as runtime commands land.** Check benchmark reporting and independent

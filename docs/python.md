@@ -1,7 +1,7 @@
 # Python and uv
 
-Use an Elide installation with the Python component and pytools available. The standard managed 1.7.0-rc.1
-archive on macOS does not include these components. Prepare a developer-owned installation with
+Use an Elide installation with the Python component and pytools available. The standard macOS archives for 1.7.0 RC1 and RC2
+do not include these components. Prepare a developer-owned installation with
 `elide setup python` and point `runtime.executable` at its launcher. The plugin never runs setup or alters an
 installed runtime for you. See [Python packages](https://elide.help/docs/python-packages).
 

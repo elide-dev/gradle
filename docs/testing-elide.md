@@ -1,7 +1,7 @@
 # Elide test suites
 
 Apply `dev.elide` and run `./gradlew elideTest` to run a suite once. The task uses the project's selected runtime.
-The native fixture exercises Elide 1.7.0-rc.1. JavaScript and TypeScript tests using `node:test` work without an
+The native fixture exercises Elide 1.7.0-rc.2. JavaScript and TypeScript tests using `node:test` work without an
 Elide manifest. Try this file in the project root.
 
 ```js
@@ -105,7 +105,9 @@ so the LCOV export omits branch records. Missing source digests and unmeasured b
 Coverage fails on a mismatched source digest, a missing or invalid report, an incomplete measurement or
 an empty line set. Every engine with an executed test in the TAP metadata must have measured lines.
 On 1.7.0-rc.1, a mixed JVM and JS run can return measurements for both engines with `complete: false`.
-The task rejects incomplete data and keeps the available measurements for diagnosis. Plain TAP without engine
+RC2 reports complete coverage in the mixed fixture. Both placements of the coverage flag now
+produce the same JavaScript measurements. The task still rejects incomplete data and keeps the
+available measurements for diagnosis. Plain TAP without engine
 metadata only supports the whole-report checks. These checks cannot detect every omitted source. Review
 the measured file list before using a threshold. Ordinary test runs leave coverage disabled.
 
@@ -113,8 +115,8 @@ the measured file list before using a threshold. Ordinary test runs leave covera
 
 Set `bail` to 1 and `concurrency` to 1 to request a stop on the first failure.
 Gradle uses bare `--bail` for this case because Elide 1.7.0 RC1 ignores `--bail=1` on JUnit.
-The native tests verify both JavaScript and JUnit stop after the first failure. Gradle preserves every reported failure in
-TAP and XML, including failures received after the requested limit.
+RC2 accepts both spellings. The native tests verify both JavaScript and JUnit stop after the first failure.
+Gradle preserves every reported failure in TAP and XML, including failures received after the requested limit.
 
 A Gradle task timeout interrupts the runtime process. An interrupted test run can leave
 partial streams. The next run clears the previous XML, suite and coverage outputs before
