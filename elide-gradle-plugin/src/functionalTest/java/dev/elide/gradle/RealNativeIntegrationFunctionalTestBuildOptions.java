@@ -76,7 +76,15 @@ class RealNativeIntegrationFunctionalTestBuildOptions {
                 artifacts { ["app"] = new Android.AndroidApk {} }
                 """);
         runner("--target=android-manifest-app", "--release").build();
-        assertTrue(Files.readString(project.resolve(".dev/android/app/AndroidManifest.xml")).contains("dev.elide.sample"));
+        Path root = project.resolve(".dev");
+        Path target = root.resolve("out/android-manifest-app");
+        // RC2 publishes a pointer to the active output tree. Older runs can coexist in trees/.
+        if (Files.exists(target.resolve("latest.tree"))) {
+            String tree = Files.readString(target.resolve("latest.tree")).strip();
+            assertTrue(tree.matches("[A-Za-z0-9_-]+"), tree);
+            root = target.resolve("trees").resolve(tree);
+        }
+        assertTrue(Files.readString(root.resolve("android/app/AndroidManifest.xml")).contains("dev.elide.sample"));
     }
     @Test void packagesGradleOwnedLibraryWithoutTouchingUserManifest() throws Exception {
         Files.writeString(project.resolve("elide.pkl"), "preserve this manifest");
